@@ -1,0 +1,70 @@
+# Maven
+target/
+*.class
+*.jar
+*.war
+*.ear
+*.nar
+.mvn/wrapper/
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+# Spring Boot
+*.pid
+spring-shell.log
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+.venv/
+venv/
+env/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.log
+
+# Node / Frontend
+node_modules/
+frontend/dist/
+frontend/.vite/
+.npm
+.yarn/cache
+.yarn/unplugged
+.pnp.*
+
+# IDE
+.idea/
+*.iml
+.vscode/
+*.swp
+*.swo
+*.DS_Store
+.classpath
+.project
+.settings/
+
+# Docker
+.docker/
+
+# Environment / secrets
+.env
+.env.*
+*.env.local
+*.env.production
+!*.env.example
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db
