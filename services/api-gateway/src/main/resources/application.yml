@@ -37,6 +37,12 @@ spring:
             - Path=/api/audit/**
           filters:
             - StripPrefix=1
+        - id: ai-service
+          uri: http://localhost:8000
+          predicates:
+            - Path=/api/ai/**
+          filters:
+            - StripPrefix=1
   data:
     redis:
       host: localhost
@@ -48,6 +54,7 @@ jwt:
 management:
   endpoints:
     web:
+      base-path: /api/actuator
       exposure:
         include: health,info
   endpoint:
