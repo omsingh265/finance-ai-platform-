@@ -1,46 +1,76 @@
 server:
   port: 8083
+  address: ${SERVER_ADDRESS:127.0.0.1}
+  shutdown: graceful
 
 spring:
   application:
     name: invoice-service
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
 
   datasource:
-    url: jdbc:postgresql://localhost:5432/finance_platform?currentSchema=invoice
-    username: fap
-    password: fap_secret
+    url: jdbc:postgresql://${DB_HOST:localhost}:5432/finance_platform?currentSchema=invoice
+    username: svc_invoice
+    password: ${SVC_DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
 
   jpa:
     hibernate:
       ddl-auto: validate
+    open-in-view: false
     show-sql: false
     properties:
       hibernate:
         default_schema: invoice
         dialect: org.hibernate.dialect.PostgreSQLDialect
 
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
+
   flyway:
     enabled: true
     schemas: invoice
     locations: classpath:db/migration
+    user: fap
+    password: ${DB_PASSWORD}
 
   kafka:
-    bootstrap-servers: localhost:29092
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:29092}
     producer:
+      acks: all
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        enable.idempotence: true
+        max.block.ms: 3000
+        delivery.timeout.ms: 15000
+        request.timeout.ms: 5000
     consumer:
       group-id: invoice-service
       auto-offset-reset: earliest
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      missing-topics-fatal: false
+
+security:
+  internal-token: ${INTERNAL_TOKEN}
 
 minio:
-  endpoint: http://localhost:9000
-  access-key: minioadmin
-  secret-key: minioadmin123
+  endpoint: ${MINIO_ENDPOINT:http://localhost:9010}
+  access-key: ${MINIO_ACCESS_KEY}
+  secret-key: ${MINIO_SECRET_KEY}
   bucket: invoices
+
+ai:
+  service-url: ${AI_SERVICE_URL:http://localhost:8010}
+
+logging:
+  pattern:
+    level: "%5p [%X{correlationId:-}]"
 
 management:
   endpoints:
@@ -49,10 +79,12 @@ management:
         include: health,info
   endpoint:
     health:
-      show-details: always
+      show-details: when-authorized
 
 springdoc:
   api-docs:
+    enabled: ${SWAGGER_ENABLED:true}
     path: /api-docs
   swagger-ui:
+    enabled: ${SWAGGER_ENABLED:true}
     path: /swagger-ui.html

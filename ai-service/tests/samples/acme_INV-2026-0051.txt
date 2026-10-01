@@ -1,0 +1,20 @@
+INVOICE
+
+From: Acme Office Supplies
+123 Market Street, Springfield, IL 62701
+Tax ID: US-111111111
+
+Invoice #: INV-2026-0051
+Invoice Date: 2026-09-10
+Due Date: 2026-10-10
+Currency: USD
+
+Description                      Qty    Unit Price      Amount
+Toner cartridges                  12         72.00      864.00
+Desk organizers                   16         28.50      456.00
+
+Subtotal: 1,320.00
+Tax (8%): 105.60
+Total: 1,425.60
+
+Payment terms: Net 30

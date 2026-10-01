@@ -1,19 +1,24 @@
 server:
   port: 8082
+  address: ${SERVER_ADDRESS:127.0.0.1}
+  shutdown: graceful
 
 spring:
   application:
     name: vendor-service
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
 
   datasource:
-    url: jdbc:postgresql://localhost:5432/finance_platform?currentSchema=vendor
-    username: fap
-    password: fap_secret
+    url: jdbc:postgresql://${DB_HOST:localhost}:5432/finance_platform?currentSchema=vendor
+    username: svc_vendor
+    password: ${SVC_DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
 
   jpa:
     hibernate:
       ddl-auto: validate
+    open-in-view: false
     show-sql: false
     properties:
       hibernate:
@@ -24,12 +29,27 @@ spring:
     enabled: true
     schemas: vendor
     locations: classpath:db/migration
+    user: fap
+    password: ${DB_PASSWORD}
 
   kafka:
-    bootstrap-servers: localhost:29092
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:29092}
     producer:
+      acks: all
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        enable.idempotence: true
+        max.block.ms: 3000
+        delivery.timeout.ms: 15000
+        request.timeout.ms: 5000
+
+security:
+  internal-token: ${INTERNAL_TOKEN}
+
+logging:
+  pattern:
+    level: "%5p [%X{correlationId:-}]"
 
 management:
   endpoints:
@@ -38,10 +58,12 @@ management:
         include: health,info
   endpoint:
     health:
-      show-details: always
+      show-details: when-authorized
 
 springdoc:
   api-docs:
+    enabled: ${SWAGGER_ENABLED:true}
     path: /api-docs
   swagger-ui:
+    enabled: ${SWAGGER_ENABLED:true}
     path: /swagger-ui.html

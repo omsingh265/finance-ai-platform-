@@ -1,0 +1,1099 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Finance AI Platform HLD</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@500;600&display=swap">
+<style>
+/* Layout concept: a technical reference. Sticky contents rail on the left, one reading column on the right,
+   diagrams and tables allowed to be wider than the text and scroll inside their own frame. */
+:root {
+  --bg: #f5f7fa;
+  --surface: #ffffff;
+  --surface-2: #edf1f5;
+  --ink: #14202b;
+  --ink-2: #41515f;
+  --ink-3: #596a7c;
+  --line: #d9e0e7;
+  --accent: #0b6e66;
+  --accent-ink: #ffffff;
+  --accent-soft: #dff1ee;
+  --warn: #9a4a06;
+  --warn-soft: #fcefd9;
+  --crit: #b42318;
+  --crit-soft: #fce8e6;
+  --ok: #17703a;
+  --ok-soft: #e1f3e7;
+  --ai: #5b3fb5;
+  --ai-soft: #ece8f9;
+  --event: #8a5a00;
+  --event-soft: #faf0d7;
+  --code-bg: #111c26;
+  --code-ink: #dbe6f0;
+  --font-display: "IBM Plex Serif", Georgia, "Times New Roman", serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e151c; --surface: #141d26; --surface-2: #1a2530; --ink: #e6edf3; --ink-2: #b0bdcb; --ink-3: #8b9bad;
+    --line: #263443; --accent: #46c4b2; --accent-ink: #06211e; --accent-soft: #123230;
+    --warn: #f2a65a; --warn-soft: #3a2a14; --crit: #f58a80; --crit-soft: #3d1c19;
+    --ok: #5cc984; --ok-soft: #15301f; --ai: #ab98f2; --ai-soft: #252042;
+    --event: #e8b94f; --event-soft: #33290f; --code-bg: #0a1118; --code-ink: #d3dfeb;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e151c; --surface: #141d26; --surface-2: #1a2530; --ink: #e6edf3; --ink-2: #b0bdcb; --ink-3: #8b9bad;
+  --line: #263443; --accent: #46c4b2; --accent-ink: #06211e; --accent-soft: #123230;
+  --warn: #f2a65a; --warn-soft: #3a2a14; --crit: #f58a80; --crit-soft: #3d1c19;
+  --ok: #5cc984; --ok-soft: #15301f; --ai: #ab98f2; --ai-soft: #252042;
+  --event: #e8b94f; --event-soft: #33290f; --code-bg: #0a1118; --code-ink: #d3dfeb;
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 16px; line-height: 1.65; -webkit-font-smoothing: antialiased; }
+a { color: var(--accent); text-underline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+code, .mono { font-family: var(--font-mono); font-size: 0.86em; }
+p code, li code, td code, dd code { background: var(--surface-2); border: 1px solid var(--line); border-radius: 4px; padding: 0.05em 0.35em; white-space: nowrap; }
+td code { white-space: normal; word-break: break-word; }
+h1, h2, h3, h4 { text-wrap: balance; line-height: 1.22; margin: 0; }
+
+.shell { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: 56px; max-width: 1200px; margin: 0 auto; padding-inline: 20px; padding-block: 28px 80px; }
+
+/* ---------- contents rail ---------- */
+.rail { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 24px); align-self: start; max-height: calc(100vh - 48px); overflow-y: auto; padding-right: 4px; }
+.rail .brand { font-family: var(--font-display); font-weight: 600; font-size: 15px; line-height: 1.3; margin-bottom: 4px; }
+.rail .sub { font-size: 12px; color: var(--ink-3); margin-bottom: 18px; }
+.rail ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+.rail a { display: block; padding: 5px 10px; border-left: 2px solid var(--line); color: var(--ink-2); text-decoration: none; font-size: 13.5px; line-height: 1.35; }
+.rail a:hover { color: var(--ink); background: var(--surface-2); }
+.rail a.active { border-left-color: var(--accent); color: var(--accent); font-weight: 600; background: var(--accent-soft); }
+
+/* ---------- header ---------- */
+.hero { padding-bottom: 28px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 14px; }
+.hero h1 { font-family: var(--font-display); font-weight: 600; font-size: clamp(30px, 4.6vw, 46px); letter-spacing: -0.01em; }
+.hero .lede { font-size: 18px; color: var(--ink-2); max-width: 62ch; margin: 16px 0 22px; }
+.meta { display: flex; flex-wrap: wrap; gap: 8px; }
+.pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; padding: 3px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--ink-2); }
+.pill b { color: var(--ink); font-weight: 600; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
+.pill.ok b { color: var(--ok); }
+
+.pipeline { display: flex; flex-wrap: wrap; gap: 0; margin-top: 26px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); overflow: hidden; }
+.pipeline .step { flex: 1 1 140px; min-width: 0; padding: 12px 14px; position: relative; border-right: 1px solid var(--line); }
+.pipeline .step:last-child { border-right: 0; }
+.pipeline .step b { display: block; font-size: 14px; }
+.pipeline .step span { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.4; margin-top: 2px; }
+.pipeline .step i { font-style: normal; font-family: var(--font-mono); font-size: 11px; color: var(--accent); display: block; margin-bottom: 4px; }
+
+/* ---------- sections ---------- */
+section { padding-top: 56px; }
+section > h2 { font-family: var(--font-display); font-weight: 600; font-size: 28px; letter-spacing: -0.005em; padding-bottom: 12px; border-bottom: 1px solid var(--line); margin-bottom: 20px; }
+section > h2 .sn { font-family: var(--font-mono); font-size: 14px; font-weight: 500; color: var(--ink-3); margin-right: 10px; letter-spacing: 0; }
+h3 { font-size: 19px; font-weight: 600; margin: 34px 0 10px; }
+h4 { font-size: 14px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-3); margin: 26px 0 8px; }
+p { margin: 0 0 14px; max-width: 74ch; }
+ul, ol.plain { margin: 0 0 16px; padding-left: 1.25em; max-width: 74ch; }
+li { margin: 4px 0; }
+li::marker { color: var(--ink-3); }
+.small { font-size: 13.5px; color: var(--ink-3); }
+
+.grid { display: grid; gap: 16px; }
+.g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; min-width: 0; }
+.card h4 { margin-top: 0; }
+.card > :last-child { margin-bottom: 0; }
+.card ul { margin-bottom: 0; }
+
+.callout { border-radius: 10px; padding: 14px 18px; margin: 18px 0; border: 1px solid transparent; max-width: 78ch; }
+.callout > :last-child { margin-bottom: 0; }
+.callout .t { display: block; font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 4px; }
+.callout.note { background: var(--accent-soft); color: var(--ink); }
+.callout.note .t { color: var(--accent); }
+.callout.warn { background: var(--warn-soft); }
+.callout.warn .t { color: var(--warn); }
+.callout.crit { background: var(--crit-soft); }
+.callout.crit .t { color: var(--crit); }
+
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); margin: 14px 0 20px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 14px; border-bottom: 1px solid var(--line); min-width: 0; }
+th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-3); background: var(--surface-2); font-weight: 600; white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-block; font-family: var(--font-mono); font-size: 12px; line-height: 1.5; padding: 1px 8px; border-radius: 6px; background: var(--surface-2); color: var(--ink-2); border: 1px solid var(--line); white-space: nowrap; }
+.chip.ev { background: var(--event-soft); color: var(--event); border-color: transparent; }
+.chip.ai { background: var(--ai-soft); color: var(--ai); border-color: transparent; }
+.chip.ok { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
+.chip.warn { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+.chip.crit { background: var(--crit-soft); color: var(--crit); border-color: transparent; }
+.chip.acc { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+
+.sev { font-size: 11.5px; font-weight: 600; letter-spacing: 0.04em; padding: 1px 7px; border-radius: 5px; }
+.sev.LOW { background: var(--surface-2); color: var(--ink-2); }
+.sev.MEDIUM { background: var(--warn-soft); color: var(--warn); }
+.sev.HIGH { background: var(--crit-soft); color: var(--crit); }
+.bar { display: inline-block; height: 8px; border-radius: 4px; background: var(--crit); vertical-align: middle; margin-right: 8px; }
+.bar.m { background: var(--warn); }
+.bar.l { background: var(--ink-3); }
+
+pre { background: var(--code-bg); color: var(--code-ink); border-radius: 10px; padding: 16px 18px; overflow-x: auto; font-family: var(--font-mono); font-size: 13px; line-height: 1.6; margin: 14px 0 20px; }
+pre .k { color: #7fd1c4; } pre .s { color: #e9c77b; } pre .c { color: #8ba0b4; }
+
+/* ---------- diagrams ---------- */
+figure { margin: 18px 0 24px; }
+figcaption { font-size: 13px; color: var(--ink-3); margin-top: 8px; max-width: 80ch; }
+.diagram { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 12px; overflow-x: auto; }
+.diagram svg { display: block; height: auto; margin: 0 auto; }
+svg text { font-family: var(--font-body); fill: var(--ink); }
+svg .mono-t { font-family: var(--font-mono); }
+svg .dim { fill: var(--ink-3); }
+svg .node { fill: var(--surface); stroke: var(--line); stroke-width: 1.5; }
+svg .node2 { fill: var(--surface-2); stroke: var(--line); stroke-width: 1.5; }
+svg .acc-n { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+svg .ai-n { fill: var(--ai-soft); stroke: var(--ai); stroke-width: 1.5; }
+svg .ev-n { fill: var(--event-soft); stroke: var(--event); stroke-width: 1.5; }
+svg .store-n { fill: var(--surface-2); stroke: var(--ink-3); stroke-width: 1.5; }
+svg .band { fill: none; stroke: var(--ai); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .ln { stroke: var(--ink-3); stroke-width: 1.5; fill: none; }
+svg .ln-ev { stroke: var(--event); stroke-width: 1.5; fill: none; }
+svg .ln-ai { stroke: var(--ai); stroke-width: 1.5; fill: none; }
+svg .ah { fill: var(--ink-3); }
+svg .ah-ev { fill: var(--event); }
+svg .ah-ai { fill: var(--ai); }
+svg .life { stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 4 4; }
+svg .msg { stroke: var(--ink-2); stroke-width: 1.5; fill: none; }
+svg .msg.d { stroke-dasharray: 5 4; }
+svg .sepband { fill: var(--surface-2); }
+svg .t-lbl { font-size: 12px; fill: var(--ink-2); }
+svg .t-note { font-size: 11.5px; fill: var(--ink-3); font-style: italic; }
+svg .t-head { font-size: 13px; font-weight: 600; }
+svg .t-sep { font-size: 11.5px; fill: var(--ink-3); font-family: var(--font-mono); letter-spacing: 0.04em; }
+
+/* ---------- component cards ---------- */
+details.comp { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; margin: 0 0 10px; }
+details.comp summary { cursor: pointer; list-style: none; padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; }
+details.comp summary::-webkit-details-marker { display: none; }
+details.comp summary::before { content: "+"; font-family: var(--font-mono); color: var(--accent); width: 14px; }
+details.comp[open] summary::before { content: "−"; }
+details.comp summary b { font-size: 16px; }
+details.comp summary .port { font-family: var(--font-mono); font-size: 12.5px; color: var(--ink-3); }
+details.comp summary .one { flex-basis: 100%; padding-left: 26px; color: var(--ink-2); font-size: 14px; }
+details.comp .body { padding: 0 18px 14px 40px; border-top: 1px solid var(--line); }
+details.comp .body > :first-child { margin-top: 14px; }
+.kv { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 6px 14px; font-size: 14px; margin: 10px 0; }
+.kv dt { color: var(--ink-3); font-size: 12.5px; text-transform: uppercase; letter-spacing: 0.05em; padding-top: 2px; }
+.kv dd { margin: 0; min-width: 0; }
+
+.tablegrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; margin: 14px 0 20px; }
+.tbl { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; min-width: 0; }
+.tbl header { padding: 8px 12px; background: var(--surface-2); font-family: var(--font-mono); font-size: 13px; font-weight: 500; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; gap: 8px; }
+.tbl header span { color: var(--ink-3); font-size: 11.5px; }
+.tbl ul { list-style: none; margin: 0; padding: 6px 0; max-width: none; }
+.tbl li { margin: 0; padding: 2px 12px; font-family: var(--font-mono); font-size: 12.5px; display: flex; justify-content: space-between; gap: 10px; }
+.tbl li em { font-style: normal; color: var(--ink-3); font-size: 11.5px; text-align: right; }
+
+.flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; margin: 14px 0 20px; }
+.flow > div { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font-size: 13.5px; min-width: 0; flex: 1 1 130px; }
+.flow > div b { display: block; font-size: 13.5px; }
+.flow > div span { color: var(--ink-3); font-size: 12.5px; line-height: 1.4; display: block; }
+.flow > .arrow { flex: 0 0 auto; border: 0; background: none; padding: 0; align-self: center; color: var(--ink-3); font-family: var(--font-mono); }
+
+.adr { display: grid; gap: 10px; margin: 14px 0; }
+.adr article { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 4px 14px; }
+.adr .id { font-family: var(--font-mono); font-size: 13px; color: var(--ink-3); padding-top: 2px; }
+.adr h4 { margin: 0; font-size: 15px; text-transform: none; letter-spacing: 0; color: var(--ink); }
+.adr p { margin: 4px 0 0; font-size: 14px; max-width: none; }
+.adr .alt { color: var(--ink-3); }
+.adr .cost { color: var(--warn); }
+
+.check { list-style: none; padding: 0; margin: 0 0 18px; max-width: none; }
+.check li { position: relative; padding-left: 28px; margin: 6px 0; }
+.check li::before { content: ""; position: absolute; left: 0; top: 4px; width: 16px; height: 16px; border: 1.5px solid var(--ink-3); border-radius: 4px; }
+.check li.done { color: var(--ink-2); }
+.check li.done::before { background: var(--accent); border-color: var(--accent); }
+.check li.done::after { content: ""; position: absolute; left: 5px; top: 7px; width: 4px; height: 8px; border: solid var(--accent-ink); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+
+dl.gloss { display: grid; grid-template-columns: minmax(120px, 190px) minmax(0, 1fr); gap: 10px 20px; margin: 14px 0; }
+dl.gloss dt { font-weight: 600; }
+dl.gloss dd { margin: 0; color: var(--ink-2); }
+.ex { counter-reset: ex; list-style: none; padding: 0; margin: 14px 0; max-width: none; display: grid; gap: 10px; }
+.ex li { counter-increment: ex; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px 12px 52px; position: relative; margin: 0; }
+.ex li::before { content: counter(ex); position: absolute; left: 16px; top: 11px; width: 24px; height: 24px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-weight: 600; font-size: 13px; display: grid; place-items: center; }
+.ex li b { display: block; }
+.ex .lvl { float: right; font-size: 11.5px; color: var(--ink-3); font-family: var(--font-mono); margin-left: 10px; }
+
+footer.end { margin-top: 64px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 13px; }
+
+/* ---------- responsive ---------- */
+@media (max-width: 960px) {
+  .shell { grid-template-columns: minmax(0, 1fr); gap: 0; padding-block: 16px 60px; }
+  .rail { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; max-height: none; background: var(--bg); padding: 10px 0 8px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+  .rail .brand, .rail .sub { display: none; }
+  .rail ol { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+  .rail a { border: 1px solid var(--line); border-radius: 999px; white-space: nowrap; padding: 4px 12px; font-size: 13px; }
+  .rail a.active { border-color: var(--accent); }
+  section { scroll-margin-top: 64px; padding-top: 40px; }
+  html { scroll-padding-top: 64px; }
+}
+@media (max-width: 720px) {
+  .g2, .g3 { grid-template-columns: minmax(0, 1fr); }
+  .kv { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .kv dd { margin-bottom: 8px; }
+  dl.gloss { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  dl.gloss dd { margin-bottom: 10px; }
+  .pipeline .step { flex-basis: 45%; border-bottom: 1px solid var(--line); }
+  details.comp .body { padding-left: 18px; }
+  section > h2 { font-size: 24px; }
+}
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <nav class="rail" aria-label="Contents">
+    <div class="brand">Finance AI Platform</div>
+    <div class="sub">High-Level Design</div>
+    <ol id="toc">
+      <li><a href="#purpose">Purpose and scope</a></li>
+      <li><a href="#requirements">Requirements</a></li>
+      <li><a href="#architecture">System architecture</a></li>
+      <li><a href="#components">Components</a></li>
+      <li><a href="#data">Data architecture</a></li>
+      <li><a href="#events">Event-driven design</a></li>
+      <li><a href="#ai">AI architecture</a></li>
+      <li><a href="#flows">Key flows</a></li>
+      <li><a href="#security">Security</a></li>
+      <li><a href="#ops">Operations</a></li>
+      <li><a href="#deploy">Deployment</a></li>
+      <li><a href="#decisions">Design decisions</a></li>
+      <li><a href="#limits">Limits and hardening</a></li>
+      <li><a href="#learn">Learning guide</a></li>
+    </ol>
+  </nav>
+
+  <main>
+    <header class="hero">
+      <div class="eyebrow">High-Level Design · demo build of 2026-10-01</div>
+      <h1>Finance AI Platform</h1>
+      <p class="lede">An event-driven accounts-payable system. An invoice is uploaded, read, reviewed by AI agents for fraud and policy problems, approved by someone with the right authority, paid, audited and announced, with every step recorded. It runs entirely on one laptop and costs nothing.</p>
+      <div class="meta">
+        <span class="pill"><b>7</b> Java services</span>
+        <span class="pill"><b>2</b> Python services</span>
+        <span class="pill"><b>8</b> Kafka topics</span>
+        <span class="pill"><b>6</b> AI agents</span>
+        <span class="pill"><b>6</b> MCP tools</span>
+        <span class="pill ok"><b>25/25</b> end-to-end checks · <b>632</b> unit tests passing</span>
+      </div>
+      <div class="pipeline" aria-label="Invoice lifecycle">
+        <div class="step"><i>INGEST</i><b>Upload</b><span>PDF, image or text lands in object storage</span></div>
+        <div class="step"><i>READ</i><b>Extract</b><span>Vendor, dates, totals and line items parsed</span></div>
+        <div class="step"><i>REVIEW</i><b>AI review</b><span>Fraud score and compliance issues, automatically</span></div>
+        <div class="step"><i>DECIDE</i><b>Approve</b><span>Role and amount threshold enforced</span></div>
+        <div class="step"><i>PAY</i><b>Pay</b><span>Simulated bank, manual override on failure</span></div>
+        <div class="step"><i>RECORD</i><b>Audit and notify</b><span>Immutable log, in-app and email</span></div>
+      </div>
+    </header>
+
+    <p class="small" style="margin-top:18px">How to read this document: sections 1 to 3 give the picture, 4 to 7 explain each part, 8 shows it moving, 9 to 13 cover the trade-offs, and 14 is a hands-on learning path. Every statement describes the code as built and tested, not an aspiration.</p>
+
+    <!-- ===================================================== 1 -->
+    <section id="purpose">
+      <h2><span class="sn">01</span>Purpose and scope</h2>
+      <p>A finance team receives supplier invoices as PDFs, scans and emails. Someone reads each one, keys it in, checks it against policy, hunts for fraud such as duplicates, inflated amounts and blocked vendors, finds the right approver, pays it, and keeps an audit trail. The work is slow, repetitive and easy to get wrong. This platform automates the chain and keeps a human approving at the point that matters.</p>
+
+      <div class="table-wrap"><table>
+        <thead><tr><th>Step</th><th>Automated by</th></tr></thead>
+        <tbody>
+          <tr><td>Ingest a document</td><td>Invoice service and object storage (MinIO)</td></tr>
+          <tr><td>Read it (parsing and OCR)</td><td>AI service extractor</td></tr>
+          <tr><td>Check for fraud and compliance</td><td>Fraud and Compliance agents</td></tr>
+          <tr><td>Route for approval with the right authority</td><td>Invoice service (role and threshold rules)</td></tr>
+          <tr><td>Pay</td><td>Payment service (simulated bank)</td></tr>
+          <tr><td>Record everything immutably</td><td>Audit service</td></tr>
+          <tr><td>Tell people what happened</td><td>Notification service</td></tr>
+          <tr><td>Answer questions such as “spend by vendor?”</td><td>LangGraph supervisor, agents and MCP tools</td></tr>
+        </tbody>
+      </table></div>
+
+      <div class="grid g2">
+        <div class="card">
+          <h4>Goals</h4>
+          <ul>
+            <li>Show a realistic event-driven microservice system, end to end, on a laptop.</li>
+            <li>Show a realistic agentic AI design: a supervisor, specialised agents, tools exposed over MCP, and RAG over policy documents.</li>
+            <li>Cost nothing. Everything is local, and the default language model is a deterministic rule engine, so no API key or GPU is needed.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4>Non-goals</h4>
+          <ul>
+            <li>Real payment rails, a real ERP, real email delivery.</li>
+            <li>Multi-tenancy, single sign-on, high availability, horizontal scaling, cloud deployment.</li>
+            <li>Best-in-class OCR or language-model quality. The architecture is the point; model quality is pluggable.</li>
+          </ul>
+        </div>
+      </div>
+      <p class="small" style="margin-top:14px">Section 13 lists what a production version would still need.</p>
+    </section>
+
+    <!-- ===================================================== 2 -->
+    <section id="requirements">
+      <h2><span class="sn">02</span>Requirements</h2>
+      <h3>Functional</h3>
+      <ul>
+        <li>Users sign in and get role-based access: Employee, Finance Manager, Auditor, CFO, Admin.</li>
+        <li>Vendors can be created, searched, updated and deleted. Each change emits an event.</li>
+        <li>An invoice is created by hand or by uploading a document, and its fields are extracted automatically.</li>
+        <li>Every new invoice is reviewed by AI without anyone asking: a fraud risk score and a list of compliance issues.</li>
+        <li>Invoices are approved or rejected. Totals above <strong>10,000</strong> need CFO or Admin authority.</li>
+        <li>Approved invoices are paid automatically. Payments above <strong>50,000</strong> fail the simulated bank limit and need a manual CFO or Admin override.</li>
+        <li>Every business event lands in an append-only audit log.</li>
+        <li>Users receive in-app notifications and simulated emails for important events.</li>
+        <li>A chat assistant answers questions about invoices, policy, spend, audit and reconciliation, and shows which agent and tools produced each answer.</li>
+      </ul>
+      <h3>Non-functional</h3>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Quality</th><th>Target in this build</th><th>How it is met</th></tr></thead>
+        <tbody>
+          <tr><td>Loose coupling</td><td>No synchronous calls between services for business flow</td><td>Kafka events</td></tr>
+          <tr><td>Data ownership</td><td>Each service owns its tables</td><td>One Postgres schema per service</td></tr>
+          <tr><td>Auditability</td><td>No business event lost or silently edited</td><td>Audit consumer plus a database trigger that blocks UPDATE and DELETE</td></tr>
+          <tr><td>Idempotency</td><td>Redelivered events are harmless</td><td>Unique keys (<code>event_id</code>, <code>invoice_id</code>) and state checks</td></tr>
+          <tr><td>Cost</td><td>$0 to run</td><td>Local containers, offline mock LLM, hash embeddings</td></tr>
+          <tr><td>Explainability</td><td>The user can see why the AI said something</td><td>Rule codes, tool-call trace, policy citations</td></tr>
+          <tr><td>Safety</td><td>AI cannot change data or read secrets</td><td>Agents use only MCP tools; the SQL tool is read-only and schema-restricted</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <!-- ===================================================== 3 -->
+    <section id="architecture">
+      <h2><span class="sn">03</span>System architecture</h2>
+      <p>The browser talks only to the API gateway. Six Java services each own a slice of the domain and talk to each other through Kafka. The AI service consumes and publishes events like any other service, and it reaches data only through the MCP tool server.</p>
+
+      <figure>
+        <div class="diagram">
+          <svg viewBox="0 0 962 640" width="962" role="img" aria-label="Container diagram: React app, API gateway, seven services, Kafka bus, AI plane with LangGraph agents and MCP server, and four data stores">
+            <defs>
+              <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah"/></marker>
+              <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah-ev"/></marker>
+              <marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ah-ai"/></marker>
+            </defs>
+            <!-- client + gateway -->
+            <rect class="acc-n" x="381" y="10" width="200" height="44" rx="8"/>
+            <text x="481" y="29" text-anchor="middle" class="t-head">React dashboard</text>
+            <text x="481" y="45" text-anchor="middle" class="t-lbl mono-t">:3000</text>
+            <line class="ln" x1="481" y1="54" x2="481" y2="84" marker-end="url(#a1)"/>
+            <text x="494" y="74" class="t-note">/api/* + JWT</text>
+            <rect class="node" x="331" y="86" width="300" height="46" rx="8"/>
+            <text x="481" y="106" text-anchor="middle" class="t-head">API gateway</text>
+            <text x="481" y="123" text-anchor="middle" class="t-lbl mono-t">:8080 · verifies JWT · adds X-User-* headers</text>
+            <!-- distribution -->
+            <path class="ln" d="M481 132 V150 M79 150 H883 M79 150 V170 M213 150 V170 M347 150 V170 M481 150 V170 M615 150 V170 M749 150 V170 M883 150 V170"/>
+            <!-- services -->
+            <g>
+              <rect class="node" x="20" y="170" width="118" height="62" rx="8"/><text x="79" y="192" text-anchor="middle" class="t-head">auth</text><text x="79" y="208" text-anchor="middle" class="t-lbl mono-t">:8081</text><text x="79" y="223" text-anchor="middle" class="t-note">Redis tokens</text>
+              <rect class="node" x="154" y="170" width="118" height="62" rx="8"/><text x="213" y="192" text-anchor="middle" class="t-head">vendor</text><text x="213" y="208" text-anchor="middle" class="t-lbl mono-t">:8082</text><text x="213" y="223" text-anchor="middle" class="t-note">reference service</text>
+              <rect class="node" x="288" y="170" width="118" height="62" rx="8"/><text x="347" y="192" text-anchor="middle" class="t-head">invoice</text><text x="347" y="208" text-anchor="middle" class="t-lbl mono-t">:8083</text><text x="347" y="223" text-anchor="middle" class="t-note">state machine · MinIO</text>
+              <rect class="node" x="422" y="170" width="118" height="62" rx="8"/><text x="481" y="192" text-anchor="middle" class="t-head">payment</text><text x="481" y="208" text-anchor="middle" class="t-lbl mono-t">:8084</text><text x="481" y="223" text-anchor="middle" class="t-note">simulated bank</text>
+              <rect class="node" x="556" y="170" width="118" height="62" rx="8"/><text x="615" y="192" text-anchor="middle" class="t-head">audit</text><text x="615" y="208" text-anchor="middle" class="t-lbl mono-t">:8085</text><text x="615" y="223" text-anchor="middle" class="t-note">append-only</text>
+              <rect class="node" x="690" y="170" width="118" height="62" rx="8"/><text x="749" y="192" text-anchor="middle" class="t-head">notification</text><text x="749" y="208" text-anchor="middle" class="t-lbl mono-t">:8086</text><text x="749" y="223" text-anchor="middle" class="t-note">in-app · email log</text>
+              <rect class="ai-n" x="824" y="170" width="118" height="62" rx="8"/><text x="883" y="192" text-anchor="middle" class="t-head">ai-service</text><text x="883" y="208" text-anchor="middle" class="t-lbl mono-t">:8010</text><text x="883" y="223" text-anchor="middle" class="t-note">detail below</text>
+            </g>
+            <!-- kafka -->
+            <path class="ln-ev" d="M213 232 V290 M347 232 V290 M481 232 V290 M615 232 V290 M749 232 V290 M883 232 V290" marker-end="url(#a2)" marker-start="url(#a2)"/>
+            <rect class="ev-n" x="20" y="290" width="922" height="44" rx="8"/>
+            <text x="481" y="309" text-anchor="middle" class="t-head">Kafka event bus</text>
+            <text x="481" y="325" text-anchor="middle" class="t-lbl mono-t">vendor.* · invoice.created · invoice.analyzed · invoice.status_changed · payment.completed · payment.failed</text>
+            <!-- ai plane -->
+            <path class="ln-ai" d="M130 334 V372" marker-end="url(#a3)"/>
+            <text x="142" y="356" class="t-note">consumes invoice.created, publishes invoice.analyzed</text>
+            <rect class="band" x="20" y="372" width="922" height="156" rx="12"/>
+            <text x="34" y="392" class="t-lbl mono-t dim">AI PLANE · Python 3.12 · Docker</text>
+            <rect class="ai-n" x="40" y="408" width="200" height="96" rx="8"/>
+            <text x="140" y="432" text-anchor="middle" class="t-head">LangGraph supervisor</text>
+            <text x="140" y="452" text-anchor="middle" class="t-lbl">plan → agents → synthesize</text>
+            <text x="140" y="470" text-anchor="middle" class="t-note">keyword routing (mock)</text>
+            <text x="140" y="486" text-anchor="middle" class="t-note">or LLM routing</text>
+            <g>
+              <rect class="node" x="278" y="408" width="104" height="30" rx="6"/><text x="330" y="427" text-anchor="middle" class="t-lbl">invoice</text>
+              <rect class="node" x="392" y="408" width="104" height="30" rx="6"/><text x="444" y="427" text-anchor="middle" class="t-lbl">fraud</text>
+              <rect class="node" x="506" y="408" width="104" height="30" rx="6"/><text x="558" y="427" text-anchor="middle" class="t-lbl">compliance</text>
+              <rect class="node" x="278" y="452" width="104" height="30" rx="6"/><text x="330" y="471" text-anchor="middle" class="t-lbl">audit</text>
+              <rect class="node" x="392" y="452" width="104" height="30" rx="6"/><text x="444" y="471" text-anchor="middle" class="t-lbl">reporting</text>
+              <rect class="node" x="506" y="452" width="104" height="30" rx="6"/><text x="558" y="471" text-anchor="middle" class="t-lbl">reconciliation</text>
+            </g>
+            <line class="ln-ai" x1="240" y1="456" x2="276" y2="456" marker-end="url(#a3)"/>
+            <rect class="ai-n" x="660" y="408" width="262" height="96" rx="8"/>
+            <text x="791" y="432" text-anchor="middle" class="t-head">MCP server</text>
+            <text x="791" y="448" text-anchor="middle" class="t-lbl mono-t">:8020 · /mcp</text>
+            <text x="791" y="468" text-anchor="middle" class="t-lbl mono-t">sql · extract · rag</text>
+            <text x="791" y="485" text-anchor="middle" class="t-lbl mono-t">email · calculator · erp (mock)</text>
+            <line class="ln-ai" x1="612" y1="456" x2="658" y2="456" marker-end="url(#a3)"/>
+            <text x="636" y="448" text-anchor="middle" class="t-note">MCP</text>
+            <!-- stores -->
+            <path class="ln" d="M130 528 V556 M350 528 V556 M570 528 V556 M790 528 V556" marker-end="url(#a1)"/>
+            <rect class="store-n" x="20" y="558" width="220" height="62" rx="8"/><text x="130" y="580" text-anchor="middle" class="t-head">PostgreSQL</text><text x="130" y="596" text-anchor="middle" class="t-lbl mono-t">:5432</text><text x="130" y="611" text-anchor="middle" class="t-note">schema per service</text>
+            <rect class="store-n" x="240" y="558" width="220" height="62" rx="8"/><text x="350" y="580" text-anchor="middle" class="t-head">Redis</text><text x="350" y="596" text-anchor="middle" class="t-lbl mono-t">:6381</text><text x="350" y="611" text-anchor="middle" class="t-note">refresh tokens</text>
+            <rect class="store-n" x="460" y="558" width="220" height="62" rx="8"/><text x="570" y="580" text-anchor="middle" class="t-head">MinIO</text><text x="570" y="596" text-anchor="middle" class="t-lbl mono-t">:9010</text><text x="570" y="611" text-anchor="middle" class="t-note">invoice documents</text>
+            <rect class="store-n" x="680" y="558" width="262" height="62" rx="8"/><text x="811" y="580" text-anchor="middle" class="t-head">Qdrant</text><text x="811" y="596" text-anchor="middle" class="t-lbl mono-t">:6333</text><text x="811" y="611" text-anchor="middle" class="t-note">policy vectors</text>
+          </svg>
+        </div>
+        <figcaption>Amber lines are Kafka traffic, violet is the AI plane. Java services run as local processes and everything else runs in Docker, purely for fast iteration. Section 11 maps this to a real deployment.</figcaption>
+      </figure>
+
+      <h3>Principles</h3>
+      <ol class="plain">
+        <li><strong>One front door.</strong> The browser only calls <code>/api/*</code>. The gateway validates the JWT once and forwards trusted identity headers, so services stay simple.</li>
+        <li><strong>Schema per service.</strong> One Postgres instance, six schemas. A service touches only its own schema, which keeps the option of splitting databases later. The AI tooling gets read-only access to four business schemas (section 8).</li>
+        <li><strong>Choreography over orchestration for business flow.</strong> No service drives invoice → payment → audit → notification. Each reacts to events, so adding a reaction means adding a consumer, not changing a producer.</li>
+        <li><strong>Events are past-tense facts</strong> such as <code>invoice.status_changed</code>, carried in one common envelope.</li>
+        <li><strong>AI is a peer service, not a layer.</strong> It consumes and publishes events like everyone else and reads data only through audited, constrained tools.</li>
+        <li><strong>Every integration has an offline default.</strong> LLM, embeddings, OCR fallback, ERP, bank and email all work with no external dependency.</li>
+      </ol>
+    </section>
+
+    <!-- ===================================================== 4 -->
+    <section id="components">
+      <h2><span class="sn">04</span>Components</h2>
+      <p>Open a component for its responsibilities and the events it publishes and consumes. Vendor service is the reference layout: new services copy its <code>domain</code>, <code>application</code> and <code>infrastructure</code> packages.</p>
+
+      <details class="comp">
+        <summary><b>API gateway</b><span class="port">:8080 · services/api-gateway</span><span class="one">Single entry point. Verifies the JWT and forwards identity.</span></summary>
+        <div class="body">
+          <ul>
+            <li>Spring Cloud Gateway (reactive). Routes <code>/api/&lt;x&gt;/**</code> to the owning service and strips <code>/api</code>.</li>
+            <li>A global filter first <strong>strips</strong> any client-supplied <code>X-User-*</code> and <code>X-Internal-Token</code> headers. <code>JwtValidationFilter</code> then allows only <code>/api/auth/login</code> and <code>/api/auth/refresh</code> without a token. On success it sets <code>X-User-Id</code>, <code>X-User-Email</code>, <code>X-User-Role</code> and the shared <code>X-Internal-Token</code>.</li>
+            <li>Only <code>typ=access</code> tokens with a role are accepted; a stolen refresh token is useless as a bearer token.</li>
+            <li>Redis-backed rate limiting: 2 requests/s (burst 10) per IP on login and refresh, 50/s (burst 100) per user elsewhere; over the limit returns 429.</li>
+            <li>Downstream services honour the identity headers only when the internal token matches, and listen on loopback only (section 9).</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="comp">
+        <summary><b>Auth service</b><span class="port">:8081 · schema auth · Redis</span><span class="one">Login, token refresh, logout, current user.</span></summary>
+        <div class="body">
+          <ul>
+            <li>Issues a short-lived access token (<code>typ=access</code>) and a refresh token (<code>typ=refresh</code> with a unique <code>jti</code>). Each refresh token is one Redis key, <code>refresh:{email}:{jti}</code>, so devices are independent and logout or revocation never touches Postgres.</li>
+            <li><strong>Rotation with reuse detection:</strong> a refresh token works once. Presenting an already-used (validly signed) token revokes all of that user’s sessions and returns 401.</li>
+            <li>Login failures return one generic 401 whether or not the account exists; five failures in ten minutes lock the email for ten minutes (429).</li>
+            <li>Users and roles in Postgres, BCrypt hashes. The admin account is created at startup from <code>ADMIN_EMAIL</code> and <code>ADMIN_PASSWORD</code> in the environment; the password seeded by the first migrations is disabled by a later one.</li>
+            <li>The JWT carries <code>userId</code> and <code>role</code>, signed HS256 with a secret (at least 32 bytes, checked at startup) shared with the gateway.</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="comp">
+        <summary><b>Vendor service</b><span class="port">:8082 · schema vendor</span><span class="one">Vendor master data with search, filters and paging.</span></summary>
+        <div class="body">
+          <ul>
+            <li>Status is <code>ACTIVE</code>, <code>INACTIVE</code> or <code>SUSPENDED</code>. The fraud agent reads it.</li>
+            <li>The cleanest small service in the repo: controller → service → repository → event publisher.</li>
+          </ul>
+          <dl class="kv"><dt>Publishes</dt><dd class="chips"><span class="chip ev">vendor.created</span><span class="chip ev">vendor.updated</span><span class="chip ev">vendor.deleted</span></dd></dl>
+        </div>
+      </details>
+
+      <details class="comp" open>
+        <summary><b>Invoice service</b><span class="port">:8083 · schema invoice · MinIO</span><span class="one">The core of the domain: invoices, line items, approval.</span></summary>
+        <div class="body">
+          <ul>
+            <li><strong>Create</strong> by hand, or by upload: file to MinIO bucket <code>invoices</code>, call the AI extractor, persist as <code>PENDING</code> with an extraction confidence. If extraction fails it still creates an <code>UNPARSED-…</code> invoice, so a document is never lost.</li>
+            <li><strong>Authority:</strong> Admin, Finance Manager and CFO may approve or reject. A total above 10,000 needs CFO or Admin (403 otherwise).</li>
+            <li><strong>Invalid transitions</strong> return 409. <code>PAID</code> and <code>REJECTED</code> are terminal.</li>
+            <li>Duplicate invoice numbers are allowed by the schema on purpose. Detecting them is the fraud agent’s job, not a database constraint.</li>
+            <li>Stores the AI result (score, level, flags, issues, summary) on the invoice so the UI shows it without another hop.</li>
+          </ul>
+          <dl class="kv">
+            <dt>Publishes</dt><dd class="chips"><span class="chip ev">invoice.created</span><span class="chip ev">invoice.status_changed</span></dd>
+            <dt>Consumes</dt><dd class="chips"><span class="chip ev">payment.completed</span><span class="chip ev">invoice.analyzed</span></dd>
+          </dl>
+        </div>
+      </details>
+
+      <details class="comp">
+        <summary><b>Payment service</b><span class="port">:8084 · schema payment</span><span class="one">Pays approved invoices against a simulated bank.</span></summary>
+        <div class="body">
+          <ul>
+            <li>Reacts only to <code>invoice.status_changed</code> with status <code>APPROVED</code>. A unique <code>invoice_id</code> makes it idempotent.</li>
+            <li>Simulated bank rule: amount above <code>payment.simulated-limit</code> (50,000) fails with “Exceeds single-transaction limit”, anything else completes.</li>
+            <li><code>POST /payments/{id}/retry</code> (CFO or Admin) overrides a failed payment and records who did it.</li>
+          </ul>
+          <dl class="kv">
+            <dt>Publishes</dt><dd class="chips"><span class="chip ev">payment.completed</span><span class="chip ev">payment.failed</span></dd>
+            <dt>Consumes</dt><dd class="chips"><span class="chip ev">invoice.status_changed</span></dd>
+          </dl>
+        </div>
+      </details>
+
+      <details class="comp">
+        <summary><b>Audit service</b><span class="port">:8085 · schema audit</span><span class="one">Append-only record of every business event.</span></summary>
+        <div class="body">
+          <ul>
+            <li>One listener on all business topics, one row per event, payload stored as JSONB.</li>
+            <li>Append-only twice over: there is no update or delete API, and a database trigger raises on <code>UPDATE</code> or <code>DELETE</code>.</li>
+            <li>A message that is not a valid envelope is still stored (as <code>UNKNOWN</code>) instead of dropped. For audit, losing data is worse than storing messy data.</li>
+            <li>A duplicate <code>event_id</code> is ignored silently.</li>
+          </ul>
+          <dl class="kv"><dt>Consumes</dt><dd class="chips"><span class="chip ev">all eight topics</span></dd></dl>
+        </div>
+      </details>
+
+      <details class="comp">
+        <summary><b>Notification service</b><span class="port">:8086 · schema notification</span><span class="one">Turns events into messages people can read.</span></summary>
+        <div class="body">
+          <ul>
+            <li>Channels: <code>IN_APP</code> (broadcast to all) and <code>EMAIL</code> (simulated: a log line plus a stored row).</li>
+            <li>Exposes <code>POST /notifications/email</code>, which the MCP email tool uses, so the AI sends mail through the same path as the system.</li>
+            <li>Only high-risk AI results notify. Payment events also create an email row. Notifications are unique per event and channel.</li>
+          </ul>
+          <dl class="kv"><dt>Consumes</dt><dd class="chips"><span class="chip ev">invoice.created</span><span class="chip ev">invoice.analyzed</span><span class="chip ev">invoice.status_changed</span><span class="chip ev">payment.completed</span><span class="chip ev">payment.failed</span></dd></dl>
+        </div>
+      </details>
+
+      <details class="comp">
+        <summary><b>AI service</b><span class="port">:8010 → container 8000 · FastAPI · LangGraph</span><span class="one">Extraction, RAG, agents, and the automatic invoice review.</span></summary>
+        <div class="body">
+          <p>Detailed in section 7.</p>
+          <dl class="kv">
+            <dt>Publishes</dt><dd class="chips"><span class="chip ai">invoice.analyzed</span></dd>
+            <dt>Consumes</dt><dd class="chips"><span class="chip ev">invoice.created</span></dd>
+          </dl>
+        </div>
+      </details>
+
+      <details class="comp">
+        <summary><b>MCP server</b><span class="port">:8020 · streamable HTTP at /mcp</span><span class="one">The only way agents reach data and side effects.</span></summary>
+        <div class="body"><p>Python, official MCP SDK (FastMCP). Six tools, described in section 7.4.</p></div>
+      </details>
+
+      <details class="comp">
+        <summary><b>Frontend</b><span class="port">:3000 · React 18 · Vite · TypeScript · Tailwind</span><span class="one">Dashboard, vendors, invoices, payments, audit, notifications.</span></summary>
+        <div class="body">
+          <ul>
+            <li>Dashboard with live stats, recent activity and the AI chat. Invoice detail shows the AI risk panel, approve and reject, the audit timeline and an “ask AI” box.</li>
+            <li>The axios client adds the bearer token and refreshes it on a 401. The bell polls the unread count every 15 seconds.</li>
+          </ul>
+        </div>
+      </details>
+    </section>
+
+    <!-- ===================================================== 5 -->
+    <section id="data">
+      <h2><span class="sn">05</span>Data architecture</h2>
+      <p>One PostgreSQL instance with a schema per service. Migrations use Flyway and Hibernate runs with <code>ddl-auto: validate</code>, so the database schema, not the ORM, is the source of truth.</p>
+
+      <div class="tablegrid">
+        <div class="tbl"><header>auth.users <span>+ roles, user_roles</span></header><ul><li>id <em>PK</em></li><li>email <em>unique</em></li><li>password <em>BCrypt</em></li><li>enabled</li></ul></div>
+        <div class="tbl"><header>vendor.vendors</header><ul><li>id <em>PK</em></li><li>name</li><li>email <em>unique</em></li><li>tax_id <em>unique</em></li><li>status <em>ACTIVE · INACTIVE · SUSPENDED</em></li><li>category</li></ul></div>
+        <div class="tbl"><header>invoice.invoices <span>+ invoice_items</span></header><ul><li>id <em>PK</em></li><li>invoice_number <em>not unique</em></li><li>vendor_id <em>soft ref, nullable</em></li><li>vendor_name</li><li>total_amount <em>NUMERIC(14,2)</em></li><li>status</li><li>document_key <em>MinIO object</em></li><li>risk_score · risk_level · ai_summary</li></ul></div>
+        <div class="tbl"><header>payment.payments</header><ul><li>id <em>PK</em></li><li>invoice_id <em>unique, soft ref</em></li><li>amount</li><li>status <em>PROCESSING · COMPLETED · FAILED</em></li><li>reference <em>PAY-yyyyMMdd-nnnnnn</em></li><li>failure_reason</li></ul></div>
+        <div class="tbl"><header>audit.audit_logs</header><ul><li>id <em>PK</em></li><li>event_id <em>unique</em></li><li>event_type · entity_type · entity_id</li><li>actor</li><li>payload <em>JSONB</em></li><li>occurred_at · recorded_at</li></ul></div>
+        <div class="tbl"><header>notification.notifications</header><ul><li>id <em>PK</em></li><li>channel <em>IN_APP · EMAIL</em></li><li>severity</li><li>title · message</li><li>read</li><li>event_id <em>unique per channel</em></li></ul></div>
+      </div>
+
+      <div class="callout warn">
+        <span class="t">No cross-schema foreign keys</span>
+        <p><code>invoice.vendor_id</code> and <code>payment.invoice_id</code> are soft references, plain numbers. That is the price of independence: the database cannot keep them consistent, so the system relies on events and tolerant consumers. It is also why the vendor name is copied onto each invoice.</p>
+      </div>
+
+      <div class="table-wrap"><table>
+        <thead><tr><th>Store</th><th>Used for</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr><td>Redis</td><td>Refresh tokens (auth)</td><td>TTL-based; fast revocation</td></tr>
+          <tr><td>MinIO (S3 API)</td><td>Original invoice documents</td><td>Key <code>yyyy/MM/&lt;uuid&gt;-&lt;filename&gt;</code>. Streamed back through the invoice service so access control stays in one place.</td></tr>
+          <tr><td>Qdrant</td><td>Vector index of policy documents</td><td>Collection <code>finance-docs</code>, cosine distance</td></tr>
+        </tbody>
+      </table></div>
+      <p>Money is always <code>NUMERIC(14,2)</code> or <code>BigDecimal</code>, never floating point. Time is <code>TIMESTAMPTZ</code> in the database and ISO-8601 strings on the wire.</p>
+    </section>
+
+    <!-- ===================================================== 6 -->
+    <section id="events">
+      <h2><span class="sn">06</span>Event-driven design</h2>
+      <h3>Envelope</h3>
+      <p>Every Kafka message, keyed by entity id, has the same shape, so a consumer like audit can handle any topic generically.</p>
+<pre>{
+  <span class="k">"eventId"</span>:    <span class="s">"6f0e…-uuid"</span>,
+  <span class="k">"eventType"</span>:  <span class="s">"invoice.status_changed"</span>,
+  <span class="k">"occurredAt"</span>: <span class="s">"2026-10-01T10:15:30.123Z"</span>,
+  <span class="k">"actor"</span>:      <span class="s">"admin@financeai.com"</span>,
+  <span class="k">"entityType"</span>: <span class="s">"INVOICE"</span>,
+  <span class="k">"entityId"</span>:   <span class="s">"42"</span>,
+  <span class="k">"data"</span>: { <span class="k">"invoiceId"</span>: 42, <span class="k">"previousStatus"</span>: <span class="s">"PENDING"</span>, <span class="k">"status"</span>: <span class="s">"APPROVED"</span>, <span class="k">"totalAmount"</span>: 2889.00 }
+}</pre>
+
+      <h3>Catalogue</h3>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Topic</th><th>Produced by</th><th>Consumed by</th></tr></thead>
+        <tbody>
+          <tr><td><code>vendor.created · updated · deleted</code></td><td>vendor</td><td>audit</td></tr>
+          <tr><td><code>invoice.created</code></td><td>invoice</td><td><span class="chip ai">ai-service</span> notification · audit</td></tr>
+          <tr><td><code>invoice.analyzed</code></td><td><span class="chip ai">ai-service</span></td><td>invoice · notification · audit</td></tr>
+          <tr><td><code>invoice.status_changed</code></td><td>invoice</td><td><span class="chip acc">payment</span> notification · audit</td></tr>
+          <tr><td><code>payment.completed</code></td><td>payment</td><td><span class="chip acc">invoice</span> notification · audit</td></tr>
+          <tr><td><code>payment.failed</code></td><td>payment</td><td>notification · audit</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3>Invoice lifecycle</h3>
+      <figure>
+        <div class="diagram">
+          <svg viewBox="0 0 700 150" width="700" role="img" aria-label="Invoice states: PENDING to APPROVED to PAID, and PENDING to REJECTED">
+            <defs><marker id="s1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker></defs>
+            <rect class="node2" x="20" y="40" width="130" height="44" rx="22"/><text x="85" y="67" text-anchor="middle" class="t-head mono-t">PENDING</text>
+            <rect class="acc-n" x="270" y="8" width="140" height="44" rx="22"/><text x="340" y="35" text-anchor="middle" class="t-head mono-t">APPROVED</text>
+            <rect class="node2" x="270" y="92" width="140" height="44" rx="22"/><text x="340" y="119" text-anchor="middle" class="t-head mono-t">REJECTED</text>
+            <rect class="acc-n" x="540" y="8" width="130" height="44" rx="22"/><text x="605" y="35" text-anchor="middle" class="t-head mono-t">PAID</text>
+            <path class="ln" d="M140 50 C200 40 210 34 268 32" marker-end="url(#s1)"/>
+            <path class="ln" d="M140 76 C200 90 210 112 268 114" marker-end="url(#s1)"/>
+            <path class="ln" d="M410 30 H538" marker-end="url(#s1)"/>
+            <text x="190" y="26" text-anchor="middle" class="t-note">approve</text>
+            <text x="190" y="130" text-anchor="middle" class="t-note">reject</text>
+            <text x="474" y="22" text-anchor="middle" class="t-note">payment.completed</text>
+            <text x="560" y="128" class="t-note">PAID and REJECTED are terminal</text>
+          </svg>
+        </div>
+        <figcaption>A state check in every consumer makes the PAID transition safe to receive twice: only an APPROVED invoice becomes PAID.</figcaption>
+      </figure>
+
+      <h3>Patterns used</h3>
+      <div class="grid g2">
+        <div class="card"><h4>Publish after commit</h4><p>Events go out only once the database transaction has committed. Otherwise a consumer could react to data that later rolls back, or look up a row that is not visible yet. The AI agents query the database for the invoice they just heard about, so this matters.</p></div>
+        <div class="card"><h4>Idempotent consumers</h4><p>Kafka is at-least-once. Audit uses <code>UNIQUE(event_id)</code>, payment uses <code>UNIQUE(invoice_id)</code>, invoice uses state checks.</p></div>
+        <div class="card"><h4>Group per service</h4><p>Each service has its own consumer group, so each one independently receives every event it subscribes to.</p></div>
+        <div class="card"><h4>Retry, then dead-letter</h4><p>Every Java consumer retries with exponential backoff (5 attempts, 1 to 15 seconds) and then publishes the record to <code>&lt;topic&gt;.DLT</code>, so a poison message never blocks a partition and is never silently dropped. Malformed JSON goes straight to the DLT. The AI consumer commits offsets manually, only after its result is published or dead-lettered.</p></div>
+        <div class="card"><h4>Optimistic locking</h4><p>Invoice and payment rows carry a <code>@Version</code>, and updates write only changed columns. Two concurrent approvals, an approve racing a reject, and two payment retries each yield exactly one success and one 409, instead of a lost update.</p></div>
+        <div class="card"><h4>String payloads, manual parsing</h4><p>Consumers read JSON strings and parse them. That avoids Spring’s type-header coupling between producer and consumer classes, a common source of deserialisation bugs.</p></div>
+      </div>
+      <p style="margin-top:14px"><strong>Loop safety.</strong> <code>invoice.status_changed(PAID)</code> is itself an event, but payment ignores every status except <code>APPROVED</code>, so the chain ends.</p>
+
+      <div class="callout crit">
+        <span class="t">Deliberately not here (still open)</span>
+        <ul>
+          <li><strong>Transactional outbox.</strong> “After commit” still has a small window: the commit succeeds and the process dies before publishing, so the event is lost. An outbox table written in the same transaction, plus a relay, closes it. It is the first thing to add for production.</li>
+          <li><strong>Schema registry and event versioning.</strong> The envelope is unversioned.</li>
+          <li><strong>Cross-topic ordering.</strong> Only per-key order within a topic is guaranteed.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ===================================================== 7 -->
+    <section id="ai">
+      <h2><span class="sn">07</span>AI architecture</h2>
+      <h3>7.1 Two ways in, one set of agents</h3>
+      <div class="grid g2">
+        <div class="card"><h4>Proactive, event-driven</h4><p><code>invoice.created</code> → fraud and compliance agents → <code>invoice.analyzed</code>. Nobody asks. Every invoice is reviewed, and invoice creation never waits on the AI, so the AI can be down and catch up later.</p></div>
+        <div class="card"><h4>Interactive, chat</h4><p><code>POST /ai/chat</code> → the supervisor decides which agents to run for a natural-language question, then synthesises one answer.</p></div>
+      </div>
+
+      <h3>7.2 Why the demo is free: the LLM provider seam</h3>
+      <p><code>LLM_PROVIDER</code> is one of <code>mock</code> (default), <code>ollama</code> (free, local) or <code>openai</code> (paid, opt-in). A provider implements one method, <code>complete(system, user)</code>, returning text or nothing.</p>
+      <ul>
+        <li><strong>mock</strong> returns nothing, and every caller has a deterministic fallback. Routing is keyword-based and answers are templated from tool results. The agents, tools, graph and data flow are all real. Only the prose is templated.</li>
+        <li><strong>ollama</strong> and <strong>openai</strong> improve the wording of the final answer and the routing. They never change the facts: scores, flags and numbers always come from rules and SQL.</li>
+      </ul>
+      <div class="callout note"><span class="t">Guardrail by design</span><p>The LLM composes sentences. Rules and SQL produce facts. A weak or hallucinating model cannot invent a risk score.</p></div>
+
+      <h3>7.3 LangGraph supervisor and agents</h3>
+      <p>The supervisor builds a <em>plan</em>, an ordered list of agents, instead of choosing one. “Review invoice 12” runs fraud, then compliance, then invoice details, then one synthesised answer. State carried through the graph: <code>message</code>, <code>invoice_id</code>, <code>plan</code>, <code>findings</code>, <code>tools_used</code>, <code>trace</code>, <code>reply</code>.</p>
+      <div class="flow">
+        <div><b>supervisor</b><span>reads the message, resolves an invoice reference, builds the plan</span></div>
+        <div class="arrow">→</div>
+        <div><b>agent</b><span>first in the plan, calls MCP tools</span></div>
+        <div class="arrow">→</div>
+        <div><b>agent …</b><span>repeats until the plan is exhausted</span></div>
+        <div class="arrow">→</div>
+        <div><b>synthesize</b><span>LLM if available, template otherwise</span></div>
+      </div>
+
+      <div class="table-wrap"><table>
+        <thead><tr><th>Agent</th><th>Answers</th><th>Tools</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Invoice</strong></td><td>Status, line items, lists of pending, high-risk or overdue invoices</td><td><code>sql_query</code></td></tr>
+          <tr><td><strong>Fraud</strong></td><td>Risk score and flags</td><td><code>sql_query</code> <code>erp_lookup</code></td></tr>
+          <tr><td><strong>Compliance</strong></td><td>Policy, tax and threshold issues with citations</td><td><code>sql_query</code> <code>rag_search</code></td></tr>
+          <tr><td><strong>Audit</strong></td><td>Who did what and when, for one entity</td><td><code>sql_query</code></td></tr>
+          <tr><td><strong>Reporting</strong></td><td>Spend by vendor, status and month; totals and ratios</td><td><code>sql_query</code> <code>calculate</code></td></tr>
+          <tr><td><strong>Reconciliation</strong></td><td>Approved but unpaid, amount mismatches, failed payments</td><td><code>sql_query</code></td></tr>
+          <tr><td><em>fallback</em></td><td>Policy questions</td><td><code>rag_search</code></td></tr>
+        </tbody>
+      </table></div>
+      <p class="small">Mock-mode routing keywords: fraud, risk, suspicious, duplicate → Fraud · compliance, policy, tax, threshold → Compliance · audit, history, trail → Audit · report, spend, total, top → Reporting · reconcile, mismatch, unpaid, “no … payment” → Reconciliation · “review/analyze invoice N” → Fraud + Compliance + Invoice · “riskiest pending invoice” is resolved with one SQL lookup.</p>
+
+      <h4>Fraud scoring (pure functions, unit-tested)</h4>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Code</th><th>Severity</th><th>Points</th><th>Trigger</th></tr></thead>
+        <tbody>
+          <tr><td><code>DUPLICATE_INVOICE</code></td><td><span class="sev HIGH">HIGH</span></td><td class="num"><span class="bar" style="width:80px"></span>+40</td><td>Same invoice number from the same vendor on another row</td></tr>
+          <tr><td><code>VENDOR_NOT_ACTIVE</code></td><td><span class="sev HIGH">HIGH</span></td><td class="num"><span class="bar" style="width:70px"></span>+35</td><td>Vendor is suspended or inactive</td></tr>
+          <tr><td><code>AMOUNT_OUTLIER</code></td><td><span class="sev MEDIUM">MEDIUM</span> / <span class="sev HIGH">HIGH</span></td><td class="num"><span class="bar m" style="width:50px"></span>+25 / +35</td><td>Total above 3× (HIGH: above 5×) the vendor’s average of at least two earlier invoices</td></tr>
+          <tr><td><code>ERP_VENDOR_BLOCKED</code></td><td><span class="sev HIGH">HIGH</span></td><td class="num"><span class="bar" style="width:50px"></span>+25</td><td>ERP says the vendor is not approved</td></tr>
+          <tr><td><code>UNKNOWN_VENDOR</code></td><td><span class="sev MEDIUM">MEDIUM</span></td><td class="num"><span class="bar m" style="width:40px"></span>+20</td><td>Not in the vendor master</td></tr>
+          <tr><td><code>DUE_BEFORE_ISSUE</code></td><td><span class="sev MEDIUM">MEDIUM</span></td><td class="num"><span class="bar m" style="width:40px"></span>+20</td><td>Due date earlier than issue date</td></tr>
+          <tr><td><code>ROUND_AMOUNT</code></td><td><span class="sev LOW">LOW</span></td><td class="num"><span class="bar l" style="width:20px"></span>+10</td><td>Total of 5,000 or more and divisible by 1,000</td></tr>
+          <tr><td><code>ERP_VENDOR_NOT_FOUND</code></td><td><span class="sev LOW">LOW</span></td><td class="num"><span class="bar l" style="width:20px"></span>+10</td><td>Vendor absent from the ERP</td></tr>
+        </tbody>
+      </table></div>
+      <p>The score is the sum, capped at 100. Level: below 30 is <span class="sev LOW">LOW</span>, 30 to 59 is <span class="sev MEDIUM">MEDIUM</span>, 60 and above is <span class="sev HIGH">HIGH</span>. Worked example from the demo data: the Shady Holdings invoice is unknown to the vendor master (+20), due before it was issued (+20), a round amount (+10) and absent from the ERP (+10), for 60 and HIGH.</p>
+
+      <h4>Compliance checks</h4>
+      <div class="chips" style="margin-bottom:10px">
+        <span class="chip crit">MISSING_FIELDS · HIGH</span>
+        <span class="chip warn">TAX_MISMATCH · MEDIUM</span>
+        <span class="chip warn">CURRENCY_NOT_ALLOWED · MEDIUM</span>
+        <span class="chip">TAX_RATE_SUSPICIOUS · LOW</span>
+        <span class="chip">PAYMENT_TERMS_EXCEEDED · LOW</span>
+        <span class="chip warn">CFO_APPROVAL_REQUIRED · above 10,000</span>
+        <span class="chip warn">PAYMENT_LIMIT_EXCEEDED · above 50,000</span>
+      </div>
+      <p>Tax mismatch means |subtotal + tax − total| above 0.05; a suspicious tax rate is above 30%; allowed currencies are USD, EUR, GBP and INR; terms longer than 90 days are flagged. The last two are informational. Each issue carries a citation retrieved from the policy documents, such as “AP-POLICY §3”.</p>
+
+      <h3>7.4 MCP: the tool boundary</h3>
+      <p>MCP (Model Context Protocol) is an open protocol for exposing tools to AI clients. Here <code>mcp-server</code> exposes six tools over streamable HTTP and <code>ai-service</code> is the client.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Tool</th><th>What it does</th><th>Safety and notes</th></tr></thead>
+        <tbody>
+          <tr><td><code>sql_query</code></td><td>Run a read-only query</td><td>SELECT or WITH only, single statement, <code>auth</code> schema and <code>pg_*</code> blocked, READ ONLY transaction, 5 second timeout, row cap</td></tr>
+          <tr><td><code>extract_invoice_document</code></td><td>OCR a stored document</td><td>Reads from MinIO and delegates parsing to the AI service</td></tr>
+          <tr><td><code>rag_search</code></td><td>Semantic search over policies</td><td>Delegates to the AI service’s vector search</td></tr>
+          <tr><td><code>send_email</code></td><td>Send mail (simulated)</td><td>Goes through the notification service</td></tr>
+          <tr><td><code>calculate</code></td><td>Arithmetic</td><td>AST evaluator, no <code>eval</code></td></tr>
+          <tr><td><code>erp_lookup</code></td><td>Vendor and purchase-order lookup</td><td>Mock ERP. Every response is labelled <code>MOCK_ERP</code></td></tr>
+        </tbody>
+      </table></div>
+      <h4>Why go through MCP at all</h4>
+      <ul>
+        <li>One audited, constrained place for capabilities. It is easy to add limits or logging, or to remove a tool.</li>
+        <li>Agents are decoupled from data sources, and the same tools could serve another client such as an IDE assistant.</li>
+        <li>It mirrors how real agent platforms are built, which is the point of a learning project.</li>
+      </ul>
+      <div class="callout warn"><span class="t">Trade-off</span><p>An extra network hop, and a little circularity: the extract and RAG tools call back into the AI service, which owns that logic. Acceptable here. In production you would share a library or make those first-class services.</p></div>
+
+      <h3>7.5 RAG over policy documents</h3>
+      <div class="flow">
+        <div><b>3 policy files</b><span>accounts payable, fraud indicators, vendor onboarding</span></div><div class="arrow">→</div>
+        <div><b>chunk</b><span>by heading and paragraph, 28 chunks</span></div><div class="arrow">→</div>
+        <div><b>embed</b><span>hash (default), Ollama or OpenAI</span></div><div class="arrow">→</div>
+        <div><b>Qdrant</b><span>cosine, deterministic point ids</span></div><div class="arrow">→</div>
+        <div><b>top-k + source</b><span>answer with citations</span></div>
+      </div>
+      <ul>
+        <li>The policies are ingested automatically at startup. Point ids are deterministic, so re-ingesting never duplicates.</li>
+        <li><strong>Embeddings</strong> are pluggable. The default <code>hash</code> provider is a deterministic bag-of-words and bigram feature hash, 256 dimensions, with no dependencies. It suits a small keyword-rich corpus. If the dimension changes, the collection is recreated.</li>
+        <li>An answer is written by the LLM from the retrieved chunks when one is configured, otherwise it is an extractive quote with its source.</li>
+      </ul>
+
+      <h3>7.6 Document extraction</h3>
+      <div class="flow">
+        <div><b>bytes → text</b><span>plain text, pdfplumber for PDFs, Tesseract for images</span></div><div class="arrow">→</div>
+        <div><b>rule-based parser</b><span>vendor, number, dates to ISO, totals, currency, line items</span></div><div class="arrow">→</div>
+        <div><b>confidence</b><span>share of key fields found, 0 to 1</span></div>
+      </div>
+      <p>An LLM refinement pass runs only when a real provider is configured. The confidence is stored on the invoice so a person can decide how far to trust an auto-extracted one.</p>
+    </section>
+
+    <!-- ===================================================== 8 -->
+    <section id="flows">
+      <h2><span class="sn">08</span>Key flows</h2>
+      <h3>8.1 Upload, extract, AI review</h3>
+      <figure><div class="diagram"><div id="seq1"></div></div><figcaption>The UI polls the invoice, so the risk badge appears a few seconds after the upload returns. After an ai-service restart the first review can take up to 45 seconds while the Kafka consumer group rebalances.</figcaption></figure>
+
+      <h3>8.2 Approval, payment, paid</h3>
+      <figure><div class="diagram"><div id="seq2"></div></div><figcaption>Three services react to the same event independently. The PAID transition is itself published, but payment ignores it.</figcaption></figure>
+
+      <h3>8.3 Payment failure and override</h3>
+      <p>An amount above 50,000 raises <code>payment.failed</code>, which produces an error notification and an email. The invoice stays <code>APPROVED</code>. A CFO or Admin calls <code>POST /payments/{id}/retry</code>, which raises <code>payment.completed</code> and the invoice becomes <code>PAID</code>. Until then the reconciliation agent reports the invoice as approved without a completed payment. It is a realistic exception path and worth demoing.</p>
+
+      <h3>8.4 A chat question</h3>
+      <figure><div class="diagram"><div id="seq3"></div></div></figure>
+    </section>
+
+    <!-- ===================================================== 9 -->
+    <section id="security">
+      <h2><span class="sn">09</span>Security</h2>
+      <p><strong>Authentication.</strong> Login issues an HS256 JWT with the subject email and <code>userId</code> and <code>role</code> claims. The gateway verifies signature and expiry. Refresh tokens live in Redis.</p>
+      <h3>Authorisation</h3>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Action</th><th>Roles</th></tr></thead>
+        <tbody>
+          <tr><td>Read invoices, vendors, payments, notifications</td><td>any authenticated user</td></tr>
+          <tr><td>Create, change or delete vendors</td><td>Admin, Finance Manager</td></tr>
+          <tr><td>Approve or reject an invoice</td><td>Admin, Finance Manager, CFO</td></tr>
+          <tr><td>Approve an invoice above 10,000</td><td>Admin, CFO</td></tr>
+          <tr><td>Retry or override a failed payment</td><td>Admin, CFO</td></tr>
+          <tr><td>Read the audit log</td><td>Admin, Auditor, CFO, Finance Manager</td></tr>
+          <tr><td>Send email through the API</td><td>Admin, Finance Manager, CFO, System</td></tr>
+        </tbody>
+      </table></div>
+      <div class="grid g2">
+        <div class="card"><h4>Trust between services</h4><p>Services honour <code>X-User-*</code> only when the request carries the shared <code>X-Internal-Token</code> (constant-time compare), and the gateway strips client-supplied copies. AI and MCP services require the same token on every route except health. All Java services listen on <code>127.0.0.1</code>, and every published container port is loopback-only. This is a stepping stone: production should use mutual TLS or a service mesh.</p></div>
+        <div class="card"><h4>AI safety</h4><p>Agents cannot write data. Their only capability is MCP tools. The SQL tool is read-only, single-statement, time-limited, row- and cell-capped, and runs as a database role that simply has no access to the <code>auth</code> schema. Document text reaching an LLM is fenced as data, LLM prose can never contradict rule output, and email goes only to allow-listed domains.</p></div>
+        <div class="card"><h4>Least-privilege database access</h4><p><code>fap</code> owns the schemas and runs Flyway. Each service connects as its own <code>svc_*</code> role with DML on its schema only; the audit role can only INSERT and SELECT. The AI SQL tool uses <code>mcp_ro</code>: SELECT on four schemas, read-only by default, 5 s statement timeout, 64 MB temp-file cap.</p></div>
+        <div class="card"><h4>Secrets</h4><p>No secret has a default in code or YAML. <code>scripts/bootstrap-env.sh</code> generates random values into an untracked <code>.env</code>; services fail at startup if one is missing. Redis and Qdrant require credentials, and the compose file refuses to start without them.</p></div>
+      </div>
+      <div class="callout warn"><span class="t">Remaining shortcuts</span><p>One shared internal token rather than per-service identity (mTLS), a single Kafka broker and Postgres instance, rate-limit keys that ignore <code>X-Forwarded-For</code> (fine without a proxy), account lockout that can be abused to lock a known email for ten minutes, and refresh tokens stored in browser localStorage (httpOnly cookies would need backend support).</p></div>
+    </section>
+
+    <!-- ===================================================== 10 -->
+    <section id="ops">
+      <h2><span class="sn">10</span>Operations</h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Need</th><th>Where</th></tr></thead>
+        <tbody>
+          <tr><td>Health</td><td>Java services <code>/actuator/health</code>, Python services <code>/health</code>, or <code>make health</code></td></tr>
+          <tr><td>Logs</td><td>Java: <code>.run/logs/&lt;service&gt;.log</code>. Docker: <code>make logs</code></td></tr>
+          <tr><td>Events</td><td>Kafka UI on <code>:8090</code> shows topics, payloads and consumer lag. The best debugging tool here.</td></tr>
+          <tr><td>Documents</td><td>MinIO console on <code>:9011</code></td></tr>
+          <tr><td>APIs</td><td>Swagger UI at <code>/swagger-ui.html</code> on each Java service; the AI service at <code>:8010/docs</code></td></tr>
+          <tr><td>AI explainability</td><td>Each chat response carries the agents used, every tool call (name, arguments, ok) and a step trace</td></tr>
+        </tbody>
+      </table></div>
+      <p>Not included: metrics (Prometheus), distributed tracing (OpenTelemetry) and log aggregation. A correlation id in the event envelope and HTTP headers is the natural first step.</p>
+    </section>
+
+    <!-- ===================================================== 11 -->
+    <section id="deploy">
+      <h2><span class="sn">11</span>Deployment</h2>
+      <h3>Local, what you run</h3>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Component</th><th class="num">Port</th><th>How it runs</th></tr></thead>
+        <tbody>
+          <tr><td>Frontend</td><td class="num">3000</td><td><code>npm run dev</code></td></tr>
+          <tr><td>API gateway</td><td class="num">8080</td><td>local JVM</td></tr>
+          <tr><td>auth · vendor · invoice · payment · audit · notification</td><td class="num">8081–8086</td><td>local JVMs via <code>scripts/run-services.sh</code></td></tr>
+          <tr><td>ai-service</td><td class="num">8010</td><td>Docker</td></tr>
+          <tr><td>mcp-server</td><td class="num">8020</td><td>Docker</td></tr>
+          <tr><td>Postgres · Redis · Kafka · MinIO · Qdrant · Kafka UI</td><td class="num">5432 · 6381 · 29092 · 9010/9011 · 6333 · 8090</td><td>Docker</td></tr>
+        </tbody>
+      </table></div>
+      <p class="small">Host ports for Redis, MinIO, Kafka and the AI service are offset from their defaults so they do not collide with other common local projects. Every port is bound to 127.0.0.1. On Linux, containers reach the host through the docker bridge, so set <code>SERVER_ADDRESS=0.0.0.0</code> for notification-service (the internal token still protects it).</p>
+
+      <h3>Mapping to a production deployment (concept only)</h3>
+      <div class="table-wrap"><table>
+        <thead><tr><th>This build</th><th>Production analogue</th></tr></thead>
+        <tbody>
+          <tr><td>Docker Compose</td><td>Kubernetes, one Deployment per service, autoscaling on consumer lag</td></tr>
+          <tr><td>One Postgres with many schemas</td><td>A database per service on managed Postgres</td></tr>
+          <tr><td>Single Kafka broker</td><td>A 3+ broker cluster or managed Kafka, replication factor 3</td></tr>
+          <tr><td>MinIO</td><td>S3 or GCS</td></tr>
+          <tr><td>Redis, Qdrant containers</td><td>Managed Redis, a Qdrant cluster or managed vector database</td></tr>
+          <tr><td>Secrets in YAML</td><td>A secret manager and workload identity</td></tr>
+          <tr><td><code>mock</code> LLM</td><td>A hosted or self-hosted model behind the same provider interface</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <!-- ===================================================== 12 -->
+    <section id="decisions">
+      <h2><span class="sn">12</span>Design decisions</h2>
+      <div class="adr">
+        <article><span class="id">D1</span><div><h4>Kafka events for business flow</h4><p><span class="alt">Instead of REST calls between services or an orchestrator service.</span> Loose coupling, a natural audit feed, easy to add consumers. <span class="cost">Cost: eventual consistency, harder tracing, at-least-once semantics to handle.</span></p></div></article>
+        <article><span class="id">D2</span><div><h4>Schema per service in one Postgres</h4><p><span class="alt">Instead of shared tables or a database per service.</span> Keeps boundaries honest and cheap to run. <span class="cost">Cost: no cross-service foreign keys or joins, except the read-only AI tooling.</span></p></div></article>
+        <article><span class="id">D3</span><div><h4>Flyway with ddl-auto: validate</h4><p><span class="alt">Instead of Hibernate auto-DDL.</span> Migrations are reviewable and repeatable, and the database is the source of truth. <span class="cost">Cost: SQL is written by hand.</span></p></div></article>
+        <article><span class="id">D4</span><div><h4>Mock LLM by default, pluggable providers</h4><p><span class="alt">Instead of requiring OpenAI.</span> Free, offline and deterministic for tests. <span class="cost">Cost: less fluent prose until a model is plugged in.</span></p></div></article>
+        <article><span class="id">D5</span><div><h4>Rules for facts, LLM for prose</h4><p><span class="alt">Instead of letting the LLM score risk.</span> Reproducible, explainable, unit-testable, immune to hallucinated numbers. <span class="cost">Cost: rules need maintenance.</span></p></div></article>
+        <article><span class="id">D6</span><div><h4>LangGraph supervisor with a plan</h4><p><span class="alt">Instead of one agent with every tool, or ad-hoc if/else.</span> Clear specialisation, inspectable steps, multi-agent answers. <span class="cost">Cost: more moving parts for a small domain.</span></p></div></article>
+        <article><span class="id">D7</span><div><h4>MCP tool server</h4><p><span class="alt">Instead of DB and HTTP code inside the agents.</span> One constrained capability surface, reusable by other AI clients. <span class="cost">Cost: an extra hop.</span></p></div></article>
+        <article><span class="id">D8</span><div><h4>AI reacts to invoice.created</h4><p><span class="alt">Instead of invoice service calling AI synchronously.</span> Invoice creation never waits on, or fails because of, the AI, and the AI can catch up after downtime. <span class="cost">Cost: risk fields appear a few seconds later, so the UI polls.</span></p></div></article>
+        <article><span class="id">D9</span><div><h4>Allow duplicate invoice numbers in the database</h4><p><span class="alt">Instead of a unique constraint.</span> A duplicate is a business signal to flag, not a data error to reject. <span class="cost">Cost: detection lives in application logic.</span></p></div></article>
+        <article><span class="id">D10</span><div><h4>Trust gateway headers</h4><p><span class="alt">Instead of re-validating the JWT in every service.</span> Simple services. <span class="cost">Cost: a network-trust assumption (section 9).</span></p></div></article>
+        <article><span class="id">D11</span><div><h4>Hash embeddings by default</h4><p><span class="alt">Instead of requiring an embedding model.</span> Zero setup, fine for a small keyword-rich corpus. <span class="cost">Cost: weaker semantic recall than a real model.</span></p></div></article>
+        <article><span class="id">D12</span><div><h4>Audit trigger blocks UPDATE and DELETE</h4><p><span class="alt">Instead of application-level discipline alone.</span> Immutability holds even against buggy code. <span class="cost">Cost: true deletion needs a deliberate, privileged path, which is intended.</span></p></div></article>
+        <article><span class="id">D13</span><div><h4>Shared internal token between services</h4><p><span class="alt">Instead of trusting the network, or mTLS everywhere.</span> A cheap, verifiable second factor on top of loopback binding, and the gateway strips spoofed headers. <span class="cost">Cost: one secret for all services; mTLS is the real answer.</span></p></div></article>
+        <article><span class="id">D14</span><div><h4>Separate migration and runtime database roles</h4><p><span class="alt">Instead of one superuser for everything.</span> A compromised or buggy service can touch only its own schema, and the audit service cannot rewrite history even if its code is wrong. <span class="cost">Cost: a roles script and two credentials to manage.</span></p></div></article>
+        <article><span class="id">D15</span><div><h4>Retry with backoff, then a dead-letter topic</h4><p><span class="alt">Instead of Spring Kafka’s default of skipping a record after ten quick attempts.</span> A brief database outage no longer loses an approval or an audit row, and poison messages are parked for inspection. <span class="cost">Cost: something must watch and replay the DLT topics.</span></p></div></article>
+        <article><span class="id">D16</span><div><h4>Optimistic locking on invoices and payments</h4><p><span class="alt">Instead of pessimistic row locks or hoping for no races.</span> Concurrent state changes fail fast with 409 and nothing is overwritten. <span class="cost">Cost: clients must handle 409 and retry.</span></p></div></article>
+      </div>
+    </section>
+
+    <!-- ===================================================== 13 -->
+    <section id="limits">
+      <h2><span class="sn">13</span>Limits and production hardening</h2>
+      <p>Ticked items were fixed in the production-readiness pass that followed an independent code review; unticked items remain open.</p>
+      <div class="grid g2">
+        <div class="card"><h4>Correctness and reliability</h4>
+          <ul class="check"><li>Transactional outbox for guaranteed publication</li><li class="done">Retry with backoff, dead-letter topics, poison-message handling</li><li>Event versioning or a schema registry</li><li>Saga and compensation thinking for partial failure</li><li class="done">Optimistic locking on invoices and payments for concurrent changes</li></ul></div>
+        <div class="card"><h4>Security</h4>
+          <ul class="check"><li class="done">No secrets in YAML or code; generated per install</li><li>Per-service JWT validation or mutual TLS (today: shared internal token)</li><li class="done">Rate limiting and login lockout at the gateway</li><li class="done">Dedicated read-only DB role for the SQL tool</li><li>Curated views instead of raw tables for the SQL tool</li><li class="done">Upload size limits and magic-byte validation</li><li>Malware scanning of uploads</li><li>PII handling, encryption at rest, audit retention policy</li></ul></div>
+        <div class="card"><h4>AI quality</h4>
+          <ul class="check"><li>Real OCR and layout-aware extraction for scans and complex PDFs</li><li>A labelled evaluation set and regression suite for rule changes</li><li>Prompt and response logging with redaction, guardrails for real LLMs</li><li>Human-in-the-loop queue for low-confidence extractions</li></ul></div>
+        <div class="card"><h4>Operations</h4>
+          <ul class="check"><li>Metrics, tracing, central logs, alerts on consumer lag</li><li class="done">CI workflow, pinned images and lockfiles, non-root Python images</li><li>Container images for the Java services, Kubernetes manifests</li><li>Backups, highly available Postgres and Kafka, load testing</li></ul></div>
+      </div>
+    </section>
+
+    <!-- ===================================================== 14 -->
+    <section id="learn">
+      <h2><span class="sn">14</span>Learning guide</h2>
+      <h3>Suggested reading order</h3>
+      <p>This one is a real sequence, each step builds on the last.</p>
+      <ol class="plain">
+        <li><code>infra/docker-compose.yml</code>: what infrastructure exists and why.</li>
+        <li><code>services/vendor-service</code>: the cleanest small service, from controller to event publisher.</li>
+        <li><code>JwtValidationFilter.java</code> in the gateway, then <code>services/auth-service</code>: authentication end to end.</li>
+        <li><code>services/invoice-service</code>: the state machine, MinIO, and consuming events.</li>
+        <li><code>payment-service</code> and <code>audit-service</code>: idempotent consumers, and the audit trigger migration.</li>
+        <li><code>ai-service/app/agents/supervisor.py</code>, then each agent, then <code>app/mcp_client.py</code>.</li>
+        <li><code>mcp-server/app/tools/sql_tool.py</code>: a worked example of letting an AI run SQL safely.</li>
+        <li><code>scripts/smoke_e2e.py</code>: the whole system as an executable specification.</li>
+      </ol>
+
+      <h3>Try it yourself</h3>
+      <ol class="ex">
+        <li><span class="lvl">easy</span><b>Watch an event</b>Approve an invoice, open Kafka UI, and find <code>invoice.status_changed</code> and then the resulting <code>payment.completed</code>.</li>
+        <li><span class="lvl">easy</span><b>Move the payment limit</b>Change <code>payment.simulated-limit</code> in the payment service’s <code>application.yml</code> and watch the failure path move.</li>
+        <li><span class="lvl">medium</span><b>Break idempotency on purpose</b>Re-produce an old <code>invoice.status_changed</code> message with the Kafka console producer. Why is there no second payment?</li>
+        <li><span class="lvl">medium</span><b>Add a fraud rule</b>For example, weekend-dated invoices add 10 points. Touch only the pure scoring function and its unit test.</li>
+        <li><span class="lvl">medium</span><b>Add a consumer</b>Post high-risk invoices somewhere new. No existing service needs to change.</li>
+        <li><span class="lvl">medium</span><b>Add an MCP tool</b>For example <code>currency_convert</code>, and let the reporting agent use it.</li>
+        <li><span class="lvl">medium</span><b>Plug in a real model</b>Install Ollama, pull <code>llama3.2</code> and <code>nomic-embed-text</code>, set <code>LLM_PROVIDER=ollama</code> and <code>EMBEDDING_PROVIDER=ollama</code>. Compare answers, and confirm the facts did not change.</li>
+        <li><span class="lvl">hard</span><b>Implement the outbox</b>Add it to the invoice service, then kill the process between commit and publish to prove it works.</li>
+      </ol>
+
+      <h3>Glossary</h3>
+      <dl class="gloss">
+        <dt>Choreography</dt><dd>Services react to each other’s events with no central conductor.</dd>
+        <dt>Orchestration</dt><dd>A central component tells each participant what to do. The LangGraph supervisor does this inside the AI service.</dd>
+        <dt>Idempotent</dt><dd>Doing it twice has the same effect as doing it once.</dd>
+        <dt>At-least-once delivery</dt><dd>A message may arrive more than once, but not zero times while the broker is healthy.</dd>
+        <dt>Outbox pattern</dt><dd>Write the event to a table in the same transaction as the data, then relay it to the broker afterwards.</dd>
+        <dt>MCP</dt><dd>Model Context Protocol, a standard way to expose tools and data to AI clients.</dd>
+        <dt>RAG</dt><dd>Retrieval-augmented generation: fetch relevant text first, then answer from it.</dd>
+        <dt>Embedding</dt><dd>A vector that represents the meaning of text. Similar text gives nearby vectors.</dd>
+        <dt>LangGraph</dt><dd>A library for building agent workflows as state graphs of nodes and edges.</dd>
+        <dt>Schema per service</dt><dd>One logical database schema owned by each service.</dd>
+      </dl>
+    </section>
+
+    <footer class="end">Finance AI Platform · High-Level Design · describes the hardened build verified on 2026-10-01 after the production-readiness pass (25 of 25 end-to-end checks; 191 Java, 203 AI, 184 MCP and 54 frontend tests).</footer>
+  </main>
+</div>
+
+<script>
+/* ---------- sequence diagrams (inline SVG, theme-aware via CSS classes) ---------- */
+function seq(id, parts, steps) {
+  var COL = 190, PAD = COL / 2, TOP = 18, HEADH = 34, STEP = 44, NS = "http://www.w3.org/2000/svg";
+  var W = parts.length * COL, y0 = TOP + HEADH + 30;
+  var H = y0 + steps.length * STEP + 18;
+  var svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+  svg.setAttribute("width", W);
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", "Sequence diagram with " + parts.map(function (p) { return p[1]; }).join(", "));
+  function el(n, a, t) { var e = document.createElementNS(NS, n); for (var k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; svg.appendChild(e); return e; }
+  var defs = document.createElementNS(NS, "defs");
+  defs.innerHTML = '<marker id="sa-' + id + '" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker>';
+  svg.appendChild(defs);
+  var xs = {};
+  parts.forEach(function (p, i) { xs[p[0]] = PAD + i * COL; });
+  parts.forEach(function (p) {
+    var x = xs[p[0]];
+    el("line", { x1: x, y1: TOP + HEADH, x2: x, y2: H - 8, class: "life" });
+    el("rect", { x: x - 70, y: TOP, width: 140, height: HEADH, rx: 7, class: p[2] || "node" });
+    el("text", { x: x, y: TOP + 22, "text-anchor": "middle", class: "t-head" }, p[1]);
+  });
+  steps.forEach(function (s, i) {
+    var y = y0 + i * STEP;
+    if (s.sep) {
+      el("rect", { x: 6, y: y - 22, width: W - 12, height: 24, rx: 5, class: "sepband" });
+      el("text", { x: W / 2, y: y - 6, "text-anchor": "middle", class: "t-sep" }, s.sep);
+      return;
+    }
+    var x1 = xs[s.f], x2 = xs[s.t], cls = "msg" + (s.d ? " d" : "");
+    if (s.f === s.t) {
+      el("path", { d: "M" + x1 + " " + (y - 10) + " h46 v16 h-44", class: cls, "marker-end": "url(#sa-" + id + ")" });
+      el("text", { x: x1 + 54, y: y - 1, class: "t-lbl" }, s.m);
+    } else {
+      var dir = x2 > x1 ? 1 : -1;
+      el("line", { x1: x1, y1: y, x2: x2 - dir * 1, y2: y, class: cls, "marker-end": "url(#sa-" + id + ")" });
+      el("text", { x: (x1 + x2) / 2, y: y - 7, "text-anchor": "middle", class: "t-lbl" }, s.m);
+    }
+    if (s.n) el("text", { x: (x1 + x2) / 2, y: y + 14, "text-anchor": "middle", class: "t-note" }, s.n);
+  });
+  document.getElementById(id).appendChild(svg);
+}
+
+seq("seq1",
+  [["u", "User"], ["inv", "invoice-service"], ["s3", "MinIO"], ["ai", "ai-service", "ai-n"], ["k", "Kafka", "ev-n"], ["mcp", "mcp-server", "ai-n"]],
+  [
+    { f: "u", t: "inv", m: "POST /invoices/upload" },
+    { f: "inv", t: "s3", m: "store document" },
+    { f: "inv", t: "ai", m: "extract fields" },
+    { f: "ai", t: "inv", m: "fields, items, confidence", d: 1 },
+    { f: "inv", t: "inv", m: "save as PENDING" },
+    { f: "inv", t: "u", m: "201 invoice", d: 1 },
+    { f: "inv", t: "k", m: "invoice.created (after commit)" },
+    { f: "k", t: "ai", m: "consume" },
+    { f: "ai", t: "mcp", m: "sql_query · erp_lookup · rag_search", n: "read-only queries on Postgres" },
+    { f: "ai", t: "k", m: "invoice.analyzed" },
+    { f: "k", t: "inv", m: "consume, store risk on invoice" }
+  ]);
+
+seq("seq2",
+  [["u", "Approver"], ["inv", "invoice-service"], ["k", "Kafka", "ev-n"], ["pay", "payment-service"], ["aud", "audit-service"], ["not", "notification-service"]],
+  [
+    { f: "u", t: "inv", m: "POST /invoices/{id}/approve" },
+    { f: "inv", t: "inv", m: "check role, amount, state" },
+    { f: "inv", t: "k", m: "invoice.status_changed APPROVED" },
+    { sep: "FAN-OUT, INDEPENDENT CONSUMERS" },
+    { f: "k", t: "pay", m: "consume" },
+    { f: "k", t: "aud", m: "record" },
+    { f: "k", t: "not", m: "notify" },
+    { f: "pay", t: "pay", m: "simulated bank rule" },
+    { f: "pay", t: "k", m: "payment.completed" },
+    { sep: "FAN-OUT AGAIN" },
+    { f: "k", t: "inv", m: "mark PAID" },
+    { f: "k", t: "aud", m: "record" },
+    { f: "k", t: "not", m: "notify and email" },
+    { f: "inv", t: "k", m: "invoice.status_changed PAID", n: "payment ignores it: only APPROVED acts" }
+  ]);
+
+seq("seq3",
+  [["u", "User"], ["ai", "ai-service", "ai-n"], ["sup", "supervisor", "ai-n"], ["ag", "reconciliation agent", "ai-n"], ["mcp", "mcp-server", "ai-n"]],
+  [
+    { f: "u", t: "ai", m: "POST /ai/chat", n: "“Which approved invoices have no completed payment?”" },
+    { f: "ai", t: "sup", m: "state {message}" },
+    { f: "sup", t: "sup", m: "plan = [reconciliation]" },
+    { f: "sup", t: "ag", m: "run" },
+    { f: "ag", t: "mcp", m: "sql_query (invoices with payments)" },
+    { f: "mcp", t: "ag", m: "rows", d: 1 },
+    { f: "ag", t: "sup", m: "findings", d: 1 },
+    { f: "sup", t: "sup", m: "synthesize (LLM or template)" },
+    { f: "ai", t: "u", m: "reply, agent, tools_used, trace", d: 1 }
+  ]);
+
+/* ---------- contents rail: highlight the section being read ---------- */
+(function () {
+  var links = Array.prototype.slice.call(document.querySelectorAll("#toc a"));
+  var map = {};
+  links.forEach(function (a) { map[a.getAttribute("href").slice(1)] = a; });
+  var secs = links.map(function (a) { return document.getElementById(a.getAttribute("href").slice(1)); }).filter(Boolean);
+  function setActive(id) { links.forEach(function (a) { a.classList.toggle("active", a === map[id]); }); }
+  if ("IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) { if (e.isIntersecting) setActive(e.target.id); });
+    }, { rootMargin: "-15% 0px -75% 0px" });
+    secs.forEach(function (s) { io.observe(s); });
+  }
+  setActive(secs.length ? secs[0].id : "");
+})();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,20 @@
+INVOICE
+
+From: Acme Office Supplies
+123 Market Street, Springfield, IL 62701
+Tax ID: US-111111111
+
+Invoice #: INV-2026-0099
+Invoice Date: 2026-09-25
+Due Date: 2026-10-25
+Currency: USD
+
+Description                          Qty    Unit Price       Amount
+Conference room furniture set          6      5,800.00    34,800.00
+Installation                           1      2,100.00     2,100.00
+
+Subtotal: 36,900.00
+Tax (8%): 2,952.00
+Total: 39,852.00
+
+Payment terms: Net 30

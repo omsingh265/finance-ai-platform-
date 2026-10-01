@@ -7,7 +7,6 @@ import com.financeai.vendor.infrastructure.messaging.VendorEventPublisher;
 import com.financeai.vendor.infrastructure.persistence.VendorRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,7 +21,7 @@ public class VendorService {
 
     public PageResponse<VendorResponse> list(VendorStatus status, String category, String search,
                                               int page, int size) {
-        var pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
+        var pageable = Paging.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
         return PageResponse.from(repo.search(status, category, search, pageable)
                 .map(VendorResponse::from));
     }
@@ -34,10 +33,10 @@ public class VendorService {
     @Transactional
     public VendorResponse create(CreateVendorRequest req, String createdBy) {
         if (repo.existsByEmail(req.email())) {
-            throw new IllegalArgumentException("Email already in use: " + req.email());
+            throw new ConflictException("Email already in use");
         }
         if (req.taxId() != null && repo.existsByTaxId(req.taxId())) {
-            throw new IllegalArgumentException("Tax ID already in use: " + req.taxId());
+            throw new ConflictException("Tax ID already in use");
         }
         var vendor = Vendor.builder()
                 .name(req.name())
@@ -58,10 +57,10 @@ public class VendorService {
     public VendorResponse update(Long id, UpdateVendorRequest req) {
         var vendor = findOrThrow(id);
         if (req.email() != null && repo.existsByEmailAndIdNot(req.email(), id)) {
-            throw new IllegalArgumentException("Email already in use: " + req.email());
+            throw new ConflictException("Email already in use");
         }
         if (req.taxId() != null && repo.existsByTaxIdAndIdNot(req.taxId(), id)) {
-            throw new IllegalArgumentException("Tax ID already in use: " + req.taxId());
+            throw new ConflictException("Tax ID already in use");
         }
         if (req.name()     != null) vendor.setName(req.name());
         if (req.email()    != null) vendor.setEmail(req.email());

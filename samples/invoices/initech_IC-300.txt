@@ -1,0 +1,19 @@
+INVOICE
+
+From: Initech Consulting
+9 Paper Street, Dallas, TX 75201
+Tax ID: US-333333333
+
+Invoice #: IC-300
+Invoice Date: 2026-09-12
+Due Date: 2026-10-12
+Currency: USD
+
+Description                          Qty    Unit Price       Amount
+Process optimisation workshop         50        500.00     25,000.00
+
+Subtotal: 25,000.00
+Tax (0%): 0.00
+Total: 25,000.00
+
+Payment terms: Net 30

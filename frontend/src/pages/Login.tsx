@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import axios from 'axios'
+import api from '../lib/axios'
 import { useAuthStore } from '../store/authStore'
+import { errorDetail, errorStatus } from '../lib/types'
 
 export default function Login() {
   const navigate = useNavigate()
@@ -16,15 +17,19 @@ export default function Login() {
     setError('')
     setLoading(true)
     try {
-      const { data } = await axios.post('/api/auth/login', { email, password })
+      const { data } = await api.post('/auth/login', { email, password }, { skipAuth: true, timeout: 15_000 })
       setAuth(data.accessToken, data.refreshToken, {
         id: String(data.user.id),
         email: data.user.email,
         role: data.user.role,
       })
       navigate('/')
-    } catch (err: any) {
-      setError(err.response?.data?.message ?? 'Invalid credentials')
+    } catch (err: unknown) {
+      setError(
+        errorStatus(err) === 429
+          ? 'Too many sign-in attempts. Please wait a moment and try again.'
+          : errorStatus(err) === 401 ? 'Invalid credentials' : errorDetail(err, 'Could not sign in'),
+      )
     } finally {
       setLoading(false)
     }
@@ -40,8 +45,10 @@ export default function Login() {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
+            <label htmlFor="login-email" className="block text-sm font-medium text-gray-700 mb-1">Email</label>
             <input
+              id="login-email"
+              autoComplete="username"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -51,8 +58,10 @@ export default function Login() {
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
+            <label htmlFor="login-password" className="block text-sm font-medium text-gray-700 mb-1">Password</label>
             <input
+              id="login-password"
+              autoComplete="current-password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -62,7 +71,7 @@ export default function Login() {
           </div>
 
           {error && (
-            <p className="text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">{error}</p>
+            <p role="alert" className="text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">{error}</p>
           )}
 
           <button

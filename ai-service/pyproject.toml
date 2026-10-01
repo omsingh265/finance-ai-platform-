@@ -4,52 +4,34 @@ build-backend = "hatchling.build"
 
 [project]
 name = "finance-ai-service"
-version = "0.1.0"
-description = "AI service for Finance AI Platform — LangGraph agents, RAG, OCR pipelines"
+version = "0.2.0"
+description = "AI service for Finance AI Platform - LangGraph agents over MCP tools, RAG, invoice extraction"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.111.0",
-    "uvicorn[standard]>=0.30.0",
+    "uvicorn>=0.30.0",
     "pydantic>=2.7.0",
     "pydantic-settings>=2.3.0",
-
-    # LangChain / LangGraph
-    "langchain>=0.2.0",
-    "langchain-openai>=0.1.0",
-    "langgraph>=0.1.0",
-
-    # OpenAI
-    "openai>=1.30.0",
-
-    # Vector DB
-    "qdrant-client>=1.9.0",
-
-    # Database
-    "psycopg2-binary>=2.9.0",
-    "sqlalchemy>=2.0.0",
-
-    # Kafka
-    "kafka-python>=2.0.0",
-
-    # Object storage (MinIO)
-    "minio>=7.2.0",
-
-    # OCR
+    "python-multipart>=0.0.9",
+    "httpx>=0.27.0",
+    "langgraph>=0.2.0",
+    "mcp>=1.9.0,<2",
+    "qdrant-client>=1.10.0",
+    "kafka-python>=2.1.0",
     "pdfplumber>=0.11.0",
     "Pillow>=10.0.0",
-
-    # Utilities
-    "python-dotenv>=1.0.0",
-    "httpx>=0.27.0",
-    "python-multipart>=0.0.9",
+    "pytesseract>=0.3.10",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0.0",
     "pytest-asyncio>=0.23.0",
-    "httpx>=0.27.0",
 ]
 
 [tool.hatch.build.targets.wheel]
 packages = ["app"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]

@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import api from '../lib/axios'
+import { useCan } from '../lib/permissions'
+import { errorDetail } from '../lib/types'
+import { ErrorNote, Field, Modal } from '../components/ui'
 
 type VendorStatus = 'ACTIVE' | 'INACTIVE' | 'SUSPENDED'
 
@@ -29,54 +32,54 @@ const STATUS_COLORS: Record<VendorStatus, string> = {
   SUSPENDED: 'bg-red-100 text-red-700',
 }
 
+const FIELDS = [
+  { key: 'name', label: 'Name *' },
+  { key: 'email', label: 'Email *' },
+  { key: 'phone', label: 'Phone' },
+  { key: 'category', label: 'Category' },
+  { key: 'taxId', label: 'Tax ID' },
+] as const
+
 function AddVendorModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
   const [form, setForm] = useState({ name: '', email: '', phone: '', category: '', taxId: '' })
-  const [error, setError] = useState('')
 
   const mutation = useMutation({
     mutationFn: (data: typeof form) => api.post('/vendors', data),
     onSuccess: () => { onCreated(); onClose() },
-    onError: (err: any) => setError(err.response?.data?.detail ?? 'Failed to create vendor'),
   })
 
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }))
 
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
-      <div className="bg-white rounded-xl shadow-lg p-6 w-full max-w-md">
-        <h2 className="text-lg font-semibold mb-4">Add Vendor</h2>
-        <div className="space-y-3">
-          {(['name', 'email', 'phone', 'category', 'taxId'] as const).map((k) => (
-            <div key={k}>
-              <label className="block text-sm font-medium text-gray-700 mb-1 capitalize">
-                {k === 'taxId' ? 'Tax ID' : k}
-                {k === 'name' || k === 'email' ? ' *' : ''}
-              </label>
+    <Modal title="Add Vendor" onClose={onClose}>
+      <form onSubmit={(e) => { e.preventDefault(); mutation.mutate(form) }} className="space-y-3">
+        {FIELDS.map(({ key, label }) => (
+          <Field key={key} label={label}>
+            {(id) => (
               <input
-                type={k === 'email' ? 'email' : 'text'}
-                value={form[k]}
-                onChange={set(k)}
+                id={id}
+                type={key === 'email' ? 'email' : 'text'}
+                value={form[key]}
+                onChange={set(key)}
                 className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
-            </div>
-          ))}
-          {error && <p className="text-sm text-red-600 bg-red-50 rounded px-3 py-2">{error}</p>}
-        </div>
-        <div className="flex gap-3 mt-5 justify-end">
-          <button onClick={onClose} className="px-4 py-2 text-sm rounded-lg border hover:bg-gray-50">
-            Cancel
-          </button>
+            )}
+          </Field>
+        ))}
+        {mutation.isError && <ErrorNote>{errorDetail(mutation.error, 'Failed to create vendor')}</ErrorNote>}
+        <div className="flex gap-3 pt-2 justify-end">
+          <button type="button" onClick={onClose} className="px-4 py-2 text-sm rounded-lg border hover:bg-gray-50">Cancel</button>
           <button
-            onClick={() => mutation.mutate(form)}
+            type="submit"
             disabled={mutation.isPending}
             className="px-4 py-2 text-sm rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
           >
             {mutation.isPending ? 'Creating…' : 'Create'}
           </button>
         </div>
-      </div>
-    </div>
+      </form>
+    </Modal>
   )
 }
 
@@ -85,6 +88,7 @@ export default function Vendors() {
   const [page, setPage] = useState(0)
   const [search, setSearch] = useState('')
   const [showAdd, setShowAdd] = useState(false)
+  const canWrite = useCan('vendor:write')
 
   const { data, isLoading, isError } = useQuery<PageResponse>({
     queryKey: ['vendors', page, search],
@@ -109,16 +113,20 @@ export default function Vendors() {
               {data ? `${data.totalElements} total` : ''}
             </p>
           </div>
-          <button
-            onClick={() => setShowAdd(true)}
-            className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700"
-          >
-            + Add Vendor
-          </button>
+          {canWrite && (
+            <button
+              onClick={() => setShowAdd(true)}
+              className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700"
+            >
+              + Add Vendor
+            </button>
+          )}
         </div>
 
+        {deleteMutation.isError && <div className="mb-4"><ErrorNote>{errorDetail(deleteMutation.error, 'Could not delete vendor')}</ErrorNote></div>}
         <div className="mb-4">
           <input
+            aria-label="Search vendors"
             type="text"
             placeholder="Search by name or email…"
             value={search}
@@ -141,8 +149,8 @@ export default function Vendors() {
             <table className="w-full text-sm">
               <thead className="bg-gray-50 border-b">
                 <tr>
-                  {['Name', 'Email', 'Phone', 'Category', 'Status', 'Created By', ''].map((h) => (
-                    <th key={h} className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">
+                  {['Name', 'Email', 'Phone', 'Category', 'Status', 'Created By', canWrite ? 'Actions' : ''].map((h, hi) => (
+                    <th key={hi} className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">
                       {h}
                     </th>
                   ))}
@@ -162,12 +170,14 @@ export default function Vendors() {
                     </td>
                     <td className="px-4 py-3 text-gray-500">{v.createdBy}</td>
                     <td className="px-4 py-3">
-                      <button
-                        onClick={() => { if (confirm(`Delete ${v.name}?`)) deleteMutation.mutate(v.id) }}
-                        className="text-red-500 hover:text-red-700 text-xs"
-                      >
-                        Delete
-                      </button>
+                      {canWrite && (
+                        <button
+                          onClick={() => { if (confirm(`Delete ${v.name}?`)) deleteMutation.mutate(v.id) }}
+                          className="text-red-500 hover:text-red-700 text-xs"
+                        >
+                          Delete
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -199,7 +209,7 @@ export default function Vendors() {
         )}
       </div>
 
-      {showAdd && (
+      {showAdd && canWrite && (
         <AddVendorModal
           onClose={() => setShowAdd(false)}
           onCreated={() => qc.invalidateQueries({ queryKey: ['vendors'] })}

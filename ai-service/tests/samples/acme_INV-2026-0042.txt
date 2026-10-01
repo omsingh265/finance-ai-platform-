@@ -1,0 +1,21 @@
+INVOICE
+
+From: Acme Office Supplies
+123 Market Street, Springfield, IL 62701
+Tax ID: US-111111111
+
+Invoice #: INV-2026-0042
+Invoice Date: 2026-09-01
+Due Date: 2026-10-01
+Currency: USD
+
+Description                      Qty    Unit Price      Amount
+Printer paper (box of 5 reams)    20         42.50      850.00
+Ergonomic office chairs            4        385.00    1,540.00
+Whiteboard markers (pack)         30          9.50      285.00
+
+Subtotal: 2,675.00
+Tax (8%): 214.00
+Total: 2,889.00
+
+Payment terms: Net 30

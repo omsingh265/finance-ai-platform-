@@ -6,6 +6,7 @@ import com.financeai.vendor.domain.VendorStatus;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -35,9 +36,9 @@ public class VendorController {
     @ResponseStatus(HttpStatus.CREATED)
     public VendorResponse create(
             @Valid @RequestBody CreateVendorRequest req,
-            @RequestHeader(value = "X-User-Email", defaultValue = "system") String userEmail
+            Authentication auth
     ) {
-        return service.create(req, userEmail);
+        return service.create(req, auth.getName());
     }
 
     @PutMapping("/{id}")

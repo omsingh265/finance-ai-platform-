@@ -1,14 +1,18 @@
 server:
   port: 8081
+  address: ${SERVER_ADDRESS:127.0.0.1}
+  shutdown: graceful
 
 spring:
   application:
     name: auth-service
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
 
   datasource:
     url: jdbc:postgresql://localhost:5432/finance_platform?currentSchema=auth
-    username: fap
-    password: fap_secret
+    username: svc_auth
+    password: ${SVC_DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
 
   jpa:
@@ -24,22 +28,46 @@ spring:
     enabled: true
     schemas: auth
     locations: classpath:db/migration
+    # migrations run as the schema owner; the app itself only has DML rights
+    user: fap
+    password: ${DB_PASSWORD}
 
   data:
     redis:
       host: localhost
-      port: 6379
+      port: 6381
+      password: ${REDIS_PASSWORD}
 
   kafka:
     bootstrap-servers: localhost:29092
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.block.ms: 3000
+        delivery.timeout.ms: 15000
+        request.timeout.ms: 5000
 
 jwt:
-  secret: finance-ai-platform-jwt-secret-key-change-in-production
+  secret: ${JWT_SECRET}
   expiry-ms: 900000        # 15 minutes
   refresh-expiry-ms: 604800000  # 7 days
+
+bootstrap:
+  admin:
+    email: ${ADMIN_EMAIL}
+    password: ${ADMIN_PASSWORD}
+
+auth:
+  lockout:
+    max-failures: 5
+    window: 10m
+    duration: 10m
+
+security:
+  internal-token: ${INTERNAL_TOKEN}
 
 management:
   endpoints:
@@ -48,10 +76,12 @@ management:
         include: health,info
   endpoint:
     health:
-      show-details: always
+      show-details: when-authorized
 
 springdoc:
   api-docs:
+    enabled: ${SWAGGER_ENABLED:true}
     path: /api-docs
   swagger-ui:
+    enabled: ${SWAGGER_ENABLED:true}
     path: /swagger-ui.html
