@@ -13,7 +13,7 @@ from app.agents import (audit_agent, compliance_agent, fraud_agent, invoice_agen
                         reconciliation_agent, reporting_agent)
 from app.agents.common import AgentState, find_invoice_ref, sql
 from app.config import settings
-from app.llm import complete, model_name
+from app.llm import complete, model_name, parse_json_object
 from app.llm_safety import DATA_NOTICE, fence, reply_keeps_codes
 
 log = logging.getLogger(__name__)
@@ -23,13 +23,16 @@ AGENTS = {a.NAME: a for a in (invoice_agent, fraud_agent, compliance_agent, audi
 
 # ---------- planning ----------
 
-GREETING = re.compile(r"^\s*(hi|hello|hey|good (morning|afternoon|evening)|help|what can you do)\b[\s!?.]*$", re.I)
+# Greeting / "what can you do" small talk. It only counts when no keyword agent matched, so "hello, review invoice 5" still works.
+GREETING = re.compile(
+    r"^\s*(?:(?:hi|hello|hey|good (?:morning|afternoon|evening))\b[^\n]{0,80}|help\b[\s!?.]*|"
+    r"(?:what can you do|who are you|what are you)\b[^\n]{0,40})$", re.I)
 REVIEW = re.compile(r"\b(review|analy[sz]e|assess|check)\b.*\binvoice\b|\binvoice\b.*\b(review|analy[sz]e|assess)\b", re.I)
 RISKIEST = re.compile(r"riskiest|highest[- ]risk|most risky|worst|top risk", re.I)
 KEYWORDS = {  # checked in this order; several agents may match
     "fraud": r"fraud|risk|suspicious|duplicate|anomal|outlier",
     "compliance": r"compliance|complian|policy|policies|tax|threshold|allowed|limit|approval",
-    "audit": r"audit|history|trail|\bwho\b|\bwhen\b|timeline",
+    "audit": r"audit|history|trail|\bwho\b(?!\s+are\s+you)|\bwhen\b|timeline",
     "reporting": r"report|summary|summari[sz]e|spend|total|\btop\b|by vendor|by month|by status|breakdown",
     "reconciliation": r"reconcil|mismatch|unpaid|missing payment|failed payment|payment.*(fail|missing)|(no|without|not).{0,20}payment|payment.{0,20}(not|never)",
     "invoice": r"invoice|status|pending|list|overdue|approved|rejected|paid",
@@ -45,16 +48,53 @@ def keyword_plan(message: str, has_invoice: bool) -> list[str]:
     return plan
 
 
+AGENT_HELP = {
+    "invoice": "look up invoices: status, line items, pending / approved / overdue lists",
+    "fraud": "fraud risk, duplicate or suspicious invoices, vendor red flags",
+    "compliance": "policy, tax, approval thresholds, payment limits, allowed currencies",
+    "audit": "audit trail: who did what and when",
+    "reporting": "spend totals and breakdowns by vendor, status or month",
+    "reconciliation": "approved invoices without a completed payment, failed payments, amount mismatches",
+}
+MAX_AGENTS = 3
+ROUTE_SCHEMA = {
+    "type": "object",
+    "properties": {"agents": {"type": "array", "maxItems": MAX_AGENTS, "items": {"type": "string", "enum": list(AGENT_HELP)}}},
+    "required": ["agents"],
+}
+
+
 async def llm_plan(message: str) -> list[str] | None:
+    """Ask the model which agents are needed. None when no model answered; the keyword plan still applies."""
     answer = await complete(
-        "You route finance questions to agents. Reply with a comma separated list (max 3) chosen from: "
-        + ", ".join(AGENTS) + ". Reply 'none' if no agent fits. " + DATA_NOTICE,
+        "You route finance questions to specialist agents. Agents: "
+        + "; ".join(f"{name} = {help_}" for name, help_ in AGENT_HELP.items())
+        + f'. Pick the 1 to {MAX_AGENTS} agents needed and reply as JSON: {{"agents": ["name", ...]}}. '
+        'Use only the names above. Use an empty list for greetings or off-topic questions. ' + DATA_NOTICE,
         fence({"user_question": message[:2000]}),
+        json_format=ROUTE_SCHEMA, max_tokens=60, timeout=settings.llm_routing_timeout_seconds,
     )
     if not answer:
         return None
-    chosen = [a for a in re.findall(r"[a-z]+", answer.lower()) if a in AGENTS]
+    data = parse_json_object(answer)
+    names = data.get("agents") if data else re.findall(r"[a-z]+", answer.lower())
+    chosen = []
+    for item in names if isinstance(names, list) else []:
+        if isinstance(item, dict):  # small models sometimes answer [{"name": "fraud"}]
+            item = item.get("name") or item.get("agent")
+        if isinstance(item, str) and item.strip().lower() in AGENTS:
+            chosen.append(item.strip().lower())
     return list(dict.fromkeys(chosen)) or None
+
+
+def merge_plans(keyword: list[str], llm: list[str] | None) -> list[str]:
+    """Keyword agents first (they are deterministic and catch the clear intents), then any extra agent the model
+    wants, capped at MAX_AGENTS. The model can add context but can never drop an agent the keywords asked for."""
+    plan = list(keyword)
+    for agent in llm or []:
+        if agent not in plan:
+            plan.append(agent)
+    return plan[:MAX_AGENTS]
 
 
 async def riskiest_pending_invoice() -> int | None:
@@ -72,14 +112,13 @@ async def supervisor_node(state: AgentState) -> dict:
         invoice_id = await riskiest_pending_invoice()
 
     plan, routing = None, "keywords"
-    if GREETING.match(message):
+    keywords = keyword_plan(message, bool(invoice_id or number))
+    if not keywords and GREETING.match(message):
         plan, routing = [], "greeting"
     else:
-        plan = await llm_plan(message)  # None in mock mode or on any LLM failure
-        if plan:
-            routing = "llm"
-        else:
-            plan = keyword_plan(message, bool(invoice_id or number))
+        from_llm = await llm_plan(message)  # None in mock mode, when the breaker is open, or on any LLM failure
+        plan = merge_plans(keywords, from_llm)
+        routing = "llm+keywords" if from_llm else "keywords"
     if not plan and routing != "greeting":
         plan, routing = ["compliance"], "fallback"  # unknown intent -> policy Q&A via rag_search
 
@@ -129,19 +168,26 @@ def template_reply(state: AgentState) -> str:
 
 async def synthesize_node(state: AgentState) -> dict:
     reply = template_reply(state)
+    used_llm = False
     if state["routing"] != "greeting" and state["findings"]:
         facts = {n: f["summary"] for n, f in state["findings"].items()}
         composed = await complete(
-            "You are a finance assistant. Answer the user's question concisely using ONLY the agent findings. "
-            "Keep numbers, flags, rule codes and policy citations exactly as given. " + DATA_NOTICE,
+            "You are a finance assistant. Format: first line is a direct answer to the question, then at most 4 "
+            "bullets with the most relevant facts (invoice numbers, amounts, risk levels, rule codes). "
+            "Use ONLY the facts in agent_findings and skip anything that does not help answer the question. "
+            "Never invent numbers, names or rule codes. "
+            "Keep numbers, flags, rule codes and policy citations exactly as given. "
+            "If the findings do not answer the question, say so plainly. "
+            "Answer directly: never mention 'findings', 'the data' or 'provided information'. " + DATA_NOTICE,
             fence({"question": state["message"][:2000], "agent_findings": facts}),
+            max_tokens=450,
         )
         # An LLM answer is only used if it still carries every rule code the agents reported.
         if composed and reply_keeps_codes(composed, "\n".join(facts.values())):
-            reply = composed
+            reply, used_llm = composed, True
     reply = await maybe_email(state, reply)
     trace = state["trace"] + [{"step": "synthesize", "agent": "supervisor",
-                               "detail": "Composed answer with LLM." if reply and model_name() != "mock:rules" else "Composed answer from templates."}]
+                               "detail": "Composed answer with LLM." if used_llm else "Composed answer from templates."}]
     return {"reply": reply, "trace": trace}
 
 

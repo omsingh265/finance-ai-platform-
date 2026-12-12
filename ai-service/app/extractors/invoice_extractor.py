@@ -288,6 +288,7 @@ async def _llm_fill_gaps(text: str, r: dict) -> dict:
     answer = await complete(
         "Extract invoice fields. Reply with a single JSON object only. Dates as yyyy-MM-dd. " + DATA_NOTICE,
         fence({"fields_wanted": missing, "invoice_text": text[:4000]}),
+        json_format="json", max_tokens=300,
     )
     if not answer:
         return r

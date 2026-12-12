@@ -2,33 +2,119 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Design tokens: HSL channels so Tailwind can add opacity (bg-primary/10). Light is the default, `.dark` overrides. */
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
+    color-scheme: light;
+    --background: 220 22% 96.5%;
+    --foreground: 224 32% 12%;
     --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
-    --primary: 221.2 83.2% 53.3%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 221.2 83.2% 53.3%;
-    --radius: 0.5rem;
+    --card-foreground: 224 32% 12%;
+    --muted: 220 20% 93%;
+    --muted-foreground: 222 12% 36%;
+    --border: 220 16% 88%;
+    --input: 220 14% 78%;
+    --ring: 243 75% 56%;
+    --primary: 243 75% 54%;          /* button fill; white text is 6:1 on it */
+    --primary-foreground: 0 0% 100%;
+    --brand: 243 75% 46%;            /* links and brand-coloured text on surfaces */
+    --secondary: 220 20% 93%;
+    --secondary-foreground: 224 32% 12%;
+    --accent: 220 20% 93%;
+    --accent-foreground: 224 32% 12%;
+    --destructive: 0 72% 46%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 65% 22%;   --success-soft: 152 55% 92%;
+    --warning: 28 90% 27%;    --warning-soft: 42 95% 90%;
+    --danger: 0 70% 38%;      --danger-soft: 0 85% 95%;
+    --info: 243 70% 42%;      --info-soft: 243 90% 96%;
+    --chart-1: 243 75% 58%; --chart-2: 173 75% 36%; --chart-3: 38 92% 50%; --chart-4: 350 80% 56%; --chart-5: 220 14% 62%;
+    --sidebar: 226 42% 10%;
+    --sidebar-foreground: 220 22% 86%;
+    --sidebar-muted: 222 16% 66%;
+    --sidebar-hover: 226 34% 16%;
+    --sidebar-active: 243 55% 24%;
+    --sidebar-border: 226 30% 18%;
+    --shadow: 224 40% 10%;
+    --radius: 0.75rem;
   }
 
-  * {
-    @apply border-border;
+  .dark {
+    color-scheme: dark;
+    --background: 228 32% 7%;
+    --foreground: 220 25% 94%;
+    --card: 228 28% 11%;
+    --card-foreground: 220 25% 94%;
+    --muted: 228 22% 15%;
+    --muted-foreground: 220 14% 70%;
+    --border: 228 20% 21%;
+    --input: 228 18% 30%;
+    --ring: 243 90% 72%;
+    --primary: 243 75% 58%;
+    --primary-foreground: 0 0% 100%;
+    --brand: 240 100% 82%;
+    --secondary: 228 22% 17%;
+    --secondary-foreground: 220 25% 94%;
+    --accent: 228 22% 17%;
+    --accent-foreground: 220 25% 94%;
+    --destructive: 0 72% 50%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 55% 64%;   --success-soft: 152 45% 14%;
+    --warning: 40 92% 64%;    --warning-soft: 38 60% 14%;
+    --danger: 0 90% 76%;      --danger-soft: 0 50% 16%;
+    --info: 240 100% 82%;     --info-soft: 243 40% 19%;
+    --chart-1: 243 90% 72%; --chart-2: 173 70% 50%; --chart-3: 40 95% 58%; --chart-4: 350 90% 68%; --chart-5: 220 14% 60%;
+    --sidebar: 228 38% 5.5%;
+    --sidebar-hover: 228 30% 12%;
+    --sidebar-active: 243 50% 22%;
+    --sidebar-border: 228 28% 13%;
+    --shadow: 0 0% 0%;
   }
 
+  * { border-color: hsl(var(--border)); }
+  html { -webkit-text-size-adjust: 100%; }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background font-sans text-foreground antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+  ::selection { background: hsl(var(--primary) / 0.25); }
+  :focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+  code, kbd, pre { @apply font-mono; }
+}
+
+@layer components {
+  .num { font-variant-numeric: tabular-nums; }
+  .surface { @apply rounded-xl border bg-card text-card-foreground shadow-card; }
+
+  /* Data tables: sticky header, quiet rows, strong hover */
+  .dt { @apply w-full text-sm; }
+  .dt thead th { @apply sticky top-0 z-[1] whitespace-nowrap border-b bg-muted/70 px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground backdrop-blur; }
+  .dt thead th.r { @apply text-right; }
+  .dt tbody td { @apply border-b border-border/70 px-4 py-3 align-middle; }
+  .dt tbody tr:last-child td { @apply border-b-0; }
+  .dt tbody tr { @apply transition-colors; }
+  .dt tbody tr:hover { @apply bg-muted/50; }
+  .dt .r { @apply text-right num; }
+
+  .skeleton { @apply relative overflow-hidden rounded-md bg-muted; }
+  .skeleton::after {
+    content: '';
+    @apply absolute inset-0 -translate-x-full animate-shimmer;
+    background: linear-gradient(90deg, transparent, hsl(var(--foreground) / 0.06), transparent);
+  }
+
+  .link { @apply font-medium text-brand underline decoration-brand/30 underline-offset-2 transition-colors hover:decoration-brand; }
+  .field {
+    @apply w-full rounded-lg border border-input bg-card px-3 py-2 text-sm text-foreground shadow-sm transition-colors;
+    @apply placeholder:text-muted-foreground/80 focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

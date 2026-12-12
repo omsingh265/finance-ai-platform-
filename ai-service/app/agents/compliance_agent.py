@@ -5,7 +5,7 @@ from app.agents.common import AgentState, missing_invoice_message, money, num, r
 
 NAME = "compliance"
 DESCRIPTION = "Checks invoices against accounts-payable policy (required fields, tax, currency, terms, approval thresholds) and answers policy questions."
-TOOLS = ["sql_query", "rag_search", "calculate"]
+TOOLS = ["sql_query", "rag_search"]
 
 ALLOWED_CURRENCIES = {"USD", "EUR", "GBP", "INR"}
 CFO_THRESHOLD = 10_000

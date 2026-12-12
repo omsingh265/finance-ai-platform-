@@ -2,8 +2,6 @@ package com.financeai.invoice.infrastructure.messaging;
 
 import com.financeai.invoice.application.InvoiceEvent;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -13,29 +11,19 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
-@Slf4j
 @Component
 @RequiredArgsConstructor
 public class InvoiceEventPublisher {
 
-    private final KafkaTemplate<String, Object> kafkaTemplate;
+    private final OutboxStore outbox;
 
     /**
-     * Runs after the DB commit, so a broker outage must not fail the request (the data is already saved):
-     * it is logged instead. {@code approvedStaleCount} in /invoices/stats exposes events that never got through.
+     * Writes the event to the outbox inside the business transaction (BEFORE_COMMIT), so the invoice change and its event
+     * commit or roll back together; {@link OutboxRelay} delivers it to Kafka afterwards, retrying through broker outages.
      */
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT, fallbackExecution = true)
     public void onInvoiceEvent(InvoiceEvent event) {
-        var key = String.valueOf(event.invoiceId());
-        try {
-            kafkaTemplate.send(event.topic(), key, envelope(event))
-                    .whenComplete((r, ex) -> {
-                        if (ex != null) log.error("Failed to publish {} for invoice id={}", event.topic(), key, ex);
-                        else log.debug("Published {} for invoice id={}", event.topic(), key);
-                    });
-        } catch (Exception e) {
-            log.error("Could not hand {} for invoice id={} to Kafka (event lost)", event.topic(), key, e);
-        }
+        outbox.add(event.topic(), String.valueOf(event.invoiceId()), envelope(event));
     }
 
     static Map<String, Object> envelope(InvoiceEvent event) {

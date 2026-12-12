@@ -161,7 +161,7 @@ def test_validate_llm_fields_drops_bad_values():
 
 
 async def test_llm_refinement_with_garbage_never_breaks_the_response(monkeypatch):
-    async def fake_complete(system, user):
+    async def fake_complete(system, user, **kwargs):
         assert "untrusted" in system and '"invoice_text"' in user  # fenced
         return 'sure! {"vendor_name": "N/A", "invoice_number": "N/A", "invoice_date": "N/A", "total_amount": "N/A"}'
 
@@ -175,7 +175,7 @@ async def test_llm_refinement_with_garbage_never_breaks_the_response(monkeypatch
 
 
 async def test_llm_refinement_fills_valid_gaps(monkeypatch):
-    async def fake_complete(system, user):
+    async def fake_complete(system, user, **kwargs):
         return '{"vendor_name": "Acme Co", "invoice_number": "A-7", "total_amount": "1.200,50"}'
 
     monkeypatch.setattr(ex, "complete", fake_complete)

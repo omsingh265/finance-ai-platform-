@@ -5,7 +5,7 @@ from fastapi import APIRouter
 
 from app import kafka_consumer, mcp_client
 from app.embeddings import embedding_label
-from app.llm import model_name
+from app.llm import model_name, ollama_status
 from app.rag import pipeline
 
 router = APIRouter(tags=["health"])
@@ -42,13 +42,16 @@ async def health():
 
 
 async def _compute() -> dict:
-    qdrant, mcp = await asyncio.gather(asyncio.to_thread(_qdrant), _mcp())
+    qdrant, mcp, ollama = await asyncio.gather(asyncio.to_thread(_qdrant), _mcp(), ollama_status())
     checks = {
         "qdrant": qdrant,
         "mcp": mcp,
         "kafka": "ok" if kafka_consumer.status["connected"] else "unreachable",
         "llm_provider": model_name(),
         "embedding_provider": embedding_label(),
+        **ollama,  # ollama / llm_model / embedding_model, only when Ollama is configured
     }
-    degraded = any(checks[k] != "ok" for k in ("qdrant", "mcp", "kafka"))
+    needs_ok = ("qdrant", "mcp", "kafka", *(k for k in ("ollama",) if k in checks))
+    ready = all(v == "ready" for k, v in checks.items() if k in ("llm_model", "embedding_model"))
+    degraded = any(checks[k] != "ok" for k in needs_ok) or not ready
     return {"status": "degraded" if degraded else "ok", "service": "ai-service", "checks": checks}

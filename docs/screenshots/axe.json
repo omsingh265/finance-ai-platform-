@@ -1,0 +1,14 @@
+[
+  {
+    "theme": "light",
+    "view": "desktop",
+    "page": "/",
+    "violations": []
+  },
+  {
+    "theme": "dark",
+    "view": "desktop",
+    "page": "/",
+    "violations": []
+  }
+]

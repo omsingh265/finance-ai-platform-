@@ -1,7 +1,7 @@
 """Audit agent: reads the append-only audit log (audit.audit_logs) for an invoice, a vendor, or overall."""
 import re
 
-from app.agents.common import AgentState, resolve_invoice, sql
+from app.agents.common import AgentState, missing_invoice_message, resolve_invoice, sql
 
 NAME = "audit"
 DESCRIPTION = "Shows the audit trail (who did what, when) for an invoice or vendor from the audit log."
@@ -23,6 +23,8 @@ async def _vendor_from_message(message: str) -> dict | None:
 
 async def run(state: AgentState) -> dict:
     inv = await resolve_invoice(state)
+    if inv is None and (missing := missing_invoice_message(state)):
+        return {"summary": missing}  # the user named an invoice that does not exist: don't answer with unrelated events
     if inv is not None:
         scope, where, params = (f"invoice {inv['invoice_number']} (id {inv['id']})",
                                 "entity_type = 'INVOICE' AND entity_id = %s", [str(inv["id"])])

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.financeai.invoice.application.dto.CreateInvoiceRequest;
 import com.financeai.invoice.application.dto.InvoiceResponse;
 import com.financeai.invoice.application.dto.InvoiceStats;
+import com.financeai.invoice.application.dto.InvoiceTrendPoint;
 import com.financeai.invoice.application.dto.PageResponse;
 import com.financeai.invoice.domain.*;
 import com.financeai.invoice.infrastructure.persistence.InvoiceRepository;
@@ -20,6 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
+import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -78,7 +81,43 @@ public class InvoiceService {
                 total.setScale(2), paidAmt.setScale(2), pendingAmt.setScale(2),
                 repository.countByRiskLevel("HIGH"),
                 repository.countByStatusAndApprovedAtBefore(InvoiceStatus.APPROVED,
-                        OffsetDateTime.now().minus(STALE_APPROVED_AFTER)));
+                        OffsetDateTime.now().minus(STALE_APPROVED_AFTER)),
+                riskCounts());
+    }
+
+    private Map<String, Long> riskCounts() {
+        var counts = new LinkedHashMap<String, Long>();
+        for (var k : List.of("LOW", "MEDIUM", "HIGH", "UNSCORED")) counts.put(k, 0L);
+        for (Object[] row : repository.riskSummary()) {
+            var level = row[0] == null ? "UNSCORED" : row[0].toString();
+            counts.merge(counts.containsKey(level) ? level : "UNSCORED", (Long) row[1], Long::sum);
+        }
+        return counts;
+    }
+
+    @Transactional(readOnly = true)
+    public List<InvoiceTrendPoint> trend(int months) {
+        return trend(months, YearMonth.now());
+    }
+
+    /** Oldest to newest, one point per month ending at {@code current}; months without invoices are zero. */
+    List<InvoiceTrendPoint> trend(int months, YearMonth current) {
+        int n = Math.max(1, Math.min(24, months));
+        var first = current.minusMonths(n - 1L);
+        var byMonth = new LinkedHashMap<YearMonth, Object[]>();
+        for (Object[] row : repository.monthlyTrend(first.atDay(1))) {
+            byMonth.put(YearMonth.of(((Number) row[0]).intValue(), ((Number) row[1]).intValue()), row);
+        }
+        var points = new java.util.ArrayList<InvoiceTrendPoint>(n);
+        for (int k = 0; k < n; k++) {
+            var ym = first.plusMonths(k);
+            var row = byMonth.get(ym);
+            points.add(row == null
+                    ? new InvoiceTrendPoint(ym.toString(), 0, BigDecimal.ZERO.setScale(2), BigDecimal.ZERO.setScale(2))
+                    : new InvoiceTrendPoint(ym.toString(), (Long) row[2],
+                            ((BigDecimal) row[3]).setScale(2), ((BigDecimal) row[4]).setScale(2)));
+        }
+        return points;
     }
 
     // ---------- commands ----------

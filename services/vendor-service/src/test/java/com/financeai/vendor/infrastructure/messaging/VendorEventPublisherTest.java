@@ -2,13 +2,12 @@ package com.financeai.vendor.infrastructure.messaging;
 
 import com.financeai.vendor.domain.Vendor;
 import com.financeai.vendor.domain.VendorStatus;
-import org.apache.kafka.common.KafkaException;
 import org.junit.jupiter.api.Test;
-import org.springframework.kafka.core.KafkaTemplate;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 class VendorEventPublisherTest {
@@ -38,11 +37,16 @@ class VendorEventPublisherTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
-    void brokerOutageIsLoggedNotThrown() {
-        KafkaTemplate<String, Object> template = mock(KafkaTemplate.class);
-        when(template.send(anyString(), anyString(), any())).thenThrow(new KafkaException("down"));
-        assertDoesNotThrow(() -> new VendorEventPublisher(template).publishCreated(vendor()));
-        verify(template).send(eq("vendor.created"), eq("9"), any());
+    void createdEventIsWrittenToTheOutbox() {
+        var outbox = mock(OutboxStore.class);
+        new VendorEventPublisher(outbox).publishCreated(vendor());
+        verify(outbox).add(eq("vendor.created"), eq("9"), any());
+    }
+
+    @Test
+    void outboxFailureSurfacesSoTheTransactionRollsBack() {
+        var outbox = mock(OutboxStore.class);
+        doThrow(new IllegalStateException("db")).when(outbox).add(anyString(), anyString(), any());
+        assertThrows(IllegalStateException.class, () -> new VendorEventPublisher(outbox).publishDeleted(9L));
     }
 }

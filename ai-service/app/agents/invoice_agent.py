@@ -5,7 +5,7 @@ from app.agents.common import AgentState, missing_invoice_message, money, num, r
 
 NAME = "invoice"
 DESCRIPTION = "Looks up invoices by id or number, describes line items, and lists pending / approved / high-risk / overdue invoices."
-TOOLS = ["sql_query", "calculate"]
+TOOLS = ["sql_query"]
 
 LIST_FILTERS = [  # (keyword regex, label, SQL WHERE)
     (r"high[- ]risk|risky", "high-risk invoices", "risk_level = 'HIGH'"),

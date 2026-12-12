@@ -1,23 +1,39 @@
 import { Fragment, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { keepPreviousData } from '@tanstack/react-query'
+import { Activity, Building2, ChevronRight, CreditCard, FileText, Lock, ScrollText, Search, X, type LucideIcon } from 'lucide-react'
 import api from '../lib/axios'
-import { cleanParams, formatDateTime } from '../lib/format'
+import { cleanParams, formatDateTime, timeAgo } from '../lib/format'
 import { errorDetail, errorStatus, type AuditLog as AuditEntry, type AuditStats, type PageResponse } from '../lib/types'
 import { useCan } from '../lib/permissions'
 import { POLL, usePolledQuery } from '../lib/polling'
-import { EmptyState, ErrorNote, PageShell, Pagination, Spinner } from '../components/ui'
+import { cn } from '../lib/utils'
+import { Avatar, Button, EmptyState, ErrorNote, Input, PageShell, Pagination, Select, SkeletonRows, TableCard } from '../components/ui'
+
+const SUBTITLE = 'Append-only record of every event on the Kafka bus'
+
+const ENTITY_ICON: Record<string, LucideIcon> = { INVOICE: FileText, PAYMENT: CreditCard, VENDOR: Building2 }
+const eventIcon = (eventType: string): LucideIcon => ENTITY_ICON[eventType.split('.')[0].toUpperCase()] ?? Activity
 
 export default function AuditLog() {
   if (!useCan('audit:read')) {
     return (
-      <PageShell title="Audit log" subtitle="Append-only record of every event on the Kafka bus">
-        <div className="bg-white rounded-xl border">
-          <EmptyState title="Access restricted" hint="The audit log is available to ADMIN, AUDITOR, CFO and FINANCE_MANAGER roles. Ask an administrator if you need access." />
+      <PageShell title="Audit log" subtitle={SUBTITLE}>
+        <div className="surface">
+          <EmptyState icon={Lock} title="Access restricted" hint="The audit log is available to ADMIN, AUDITOR, CFO and FINANCE_MANAGER roles. Ask an administrator if you need access." />
         </div>
       </PageShell>
     )
   }
   return <AuditLogView />
+}
+
+function Chip({ children, tone = 'neutral' }: { children: React.ReactNode; tone?: 'neutral' | 'brand' }) {
+  return (
+    <span className={cn('rounded-full border px-3 py-1', tone === 'brand' ? 'border-transparent bg-info-soft text-brand' : 'bg-card text-muted-foreground')}>
+      {children}
+    </span>
+  )
 }
 
 function AuditLogView() {
@@ -44,79 +60,106 @@ function AuditLogView() {
   })
   const rows = data?.content ?? []
   const eventTypes = Object.keys(stats.data?.byEventType ?? {}).sort()
-  const filterCls = 'border rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500'
+  const filtered = !!(entityType || eventType || actor || search)
   const reset = (fn: (v: string) => void) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => { fn(e.target.value); setPage(0) }
+  const clear = () => { setEntityType(''); setEventType(''); setActor(''); setSearch(''); setPage(0) }
 
   return (
-    <PageShell title="Audit log" subtitle="Append-only record of every event on the Kafka bus">
+    <PageShell title="Audit log" subtitle={SUBTITLE}>
       {stats.data && (
-        <div className="flex gap-2 flex-wrap mb-5 text-xs">
-          <span className="bg-white border rounded-full px-3 py-1"><b>{stats.data.total}</b> total</span>
-          <span className="bg-white border rounded-full px-3 py-1"><b>{stats.data.last24h}</b> last 24h</span>
-          {Object.entries(stats.data.byEntityType ?? {}).map(([k, v]) => (
-            <span key={k} className="bg-blue-50 text-blue-700 rounded-full px-3 py-1">{k}: <b>{v}</b></span>
-          ))}
-          {Object.entries(stats.data.byEventType ?? {}).map(([k, v]) => (
-            <span key={k} className="bg-gray-100 text-gray-700 rounded-full px-3 py-1">{k}: <b>{v}</b></span>
-          ))}
+        <div className="mb-5 flex flex-wrap gap-2 text-xs">
+          <Chip><b className="num text-foreground">{stats.data.total}</b> total</Chip>
+          <Chip><b className="num text-foreground">{stats.data.last24h}</b> last 24h</Chip>
+          {Object.entries(stats.data.byEntityType ?? {}).map(([k, v]) => <Chip key={k} tone="brand">{k}: <b className="num">{v}</b></Chip>)}
+          {Object.entries(stats.data.byEventType ?? {}).map(([k, v]) => <Chip key={k}><span className="font-mono">{k}</span>: <b className="num text-foreground">{v}</b></Chip>)}
         </div>
       )}
 
-      <div className="flex gap-3 mb-4 flex-wrap">
-        <select aria-label="Filter by entity" value={entityType} onChange={reset(setEntityType)} className={filterCls}>
+      <div className="surface mb-4 flex flex-wrap items-center gap-3 p-3">
+        <div className="relative min-w-[200px] flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <Input aria-label="Search audit events" value={search} onChange={reset(setSearch)} placeholder="Search…" className="pl-9" />
+        </div>
+        <Select aria-label="Filter by entity" value={entityType} onChange={reset(setEntityType)} className="w-auto">
           <option value="">All entities</option>
           {['INVOICE', 'PAYMENT', 'VENDOR'].map((s) => <option key={s}>{s}</option>)}
-        </select>
-        <select aria-label="Filter by event" value={eventType} onChange={reset(setEventType)} className={filterCls}>
+        </Select>
+        <Select aria-label="Filter by event" value={eventType} onChange={reset(setEventType)} className="w-auto max-w-[180px]">
           <option value="">All events</option>
           {eventTypes.map((s) => <option key={s}>{s}</option>)}
-        </select>
-        <input aria-label="Filter by actor" value={actor} onChange={reset(setActor)} placeholder="Actor…" className={`${filterCls} w-48`} />
-        <input aria-label="Search audit events" value={search} onChange={reset(setSearch)} placeholder="Search…" className={`${filterCls} w-56`} />
+        </Select>
+        <Input aria-label="Filter by actor" value={actor} onChange={reset(setActor)} placeholder="Actor…" className="w-40" />
+        {filtered && <Button variant="ghost" size="sm" icon={X} onClick={clear}>Clear</Button>}
       </div>
 
-      <div className="bg-white rounded-xl border overflow-hidden">
-        {isLoading ? <div className="p-10 text-center"><Spinner /></div>
-          : errorStatus(error) === 403 ? <EmptyState title="Access denied" hint="The audit log is limited to ADMIN, AUDITOR, CFO and FINANCE_MANAGER roles." />
+      <TableCard>
+        {errorStatus(error) === 403 ? <EmptyState icon={Lock} title="Access denied" hint="The audit log is limited to ADMIN, AUDITOR, CFO and FINANCE_MANAGER roles." />
           : error ? <div className="p-4"><ErrorNote>{errorDetail(error, 'Could not load audit log')}</ErrorNote></div>
-          : rows.length === 0 ? <EmptyState title="No audit events match" />
+          : !isLoading && rows.length === 0 ? <EmptyState icon={ScrollText} title="No audit events match" hint={filtered ? 'Try clearing a filter.' : undefined} />
           : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-gray-50 text-xs text-gray-500 uppercase tracking-wide">
-                  <tr>
-                    {['', 'When', 'Event', 'Entity', 'Actor'].map((h, i) => <th key={i} className="px-4 py-3 font-medium text-left">{h}</th>)}
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {rows.map((e) => (
+            <table className="dt">
+              <thead>
+                <tr><th className="w-10"><span className="sr-only">Details</span></th><th>Event</th><th>Entity</th><th>Actor</th><th>When</th></tr>
+              </thead>
+              <tbody>
+                {isLoading ? <SkeletonRows cols={5} /> : rows.map((e) => {
+                  const expanded = open === e.id
+                  const Icon = eventIcon(e.eventType)
+                  const toggle = () => setOpen(expanded ? null : e.id)
+                  return (
                     <Fragment key={e.id}>
-                      <tr onClick={() => setOpen(open === e.id ? null : e.id)} className="hover:bg-gray-50 cursor-pointer">
-                        <td className="px-4 py-3 text-gray-400 w-6">
-                          <button type="button" aria-expanded={open === e.id} aria-label={`${open === e.id ? 'Hide' : 'Show'} payload for ${e.eventType}`}
-                            onClick={(ev) => { ev.stopPropagation(); setOpen(open === e.id ? null : e.id) }}>{open === e.id ? '▾' : '▸'}</button>
+                      <tr onClick={toggle} className="cursor-pointer">
+                        <td>
+                          <button
+                            type="button"
+                            aria-expanded={expanded}
+                            aria-label={`${expanded ? 'Hide' : 'Show'} payload for ${e.eventType}`}
+                            onClick={(ev) => { ev.stopPropagation(); toggle() }}
+                            className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                          >
+                            <ChevronRight className={cn('h-4 w-4 transition-transform', expanded && 'rotate-90')} aria-hidden="true" />
+                          </button>
                         </td>
-                        <td className="px-4 py-3 text-gray-500 whitespace-nowrap">{formatDateTime(e.occurredAt)}</td>
-                        <td className="px-4 py-3 font-mono text-xs">{e.eventType}</td>
-                        <td className="px-4 py-3">{e.entityType} <span className="text-gray-400">#{e.entityId}</span></td>
-                        <td className="px-4 py-3 text-gray-600">{e.actor}</td>
+                        <td>
+                          <span className="flex items-center gap-2.5">
+                            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground"><Icon className="h-4 w-4" aria-hidden="true" /></span>
+                            <span className="font-mono text-xs">{e.eventType}</span>
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap">
+                          {e.entityType}{' '}
+                          {e.entityType === 'INVOICE'
+                            ? <Link to={`/invoices/${e.entityId}`} onClick={(ev) => ev.stopPropagation()} className="link num">#{e.entityId}</Link>
+                            : <span className="num text-muted-foreground">#{e.entityId}</span>}
+                        </td>
+                        <td>
+                          <span className="flex items-center gap-2">
+                            <Avatar name={e.actor} size="sm" />
+                            <span className="text-muted-foreground">{e.actor}</span>
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap text-muted-foreground">
+                          <time dateTime={e.occurredAt} title={formatDateTime(e.occurredAt)}>{timeAgo(e.occurredAt)}</time>
+                        </td>
                       </tr>
-                      {open === e.id && (
-                        <tr>
-                          <td colSpan={5} className="px-4 py-3 bg-gray-50">
-                            <p className="text-xs text-gray-400 mb-1">eventId {e.eventId} · recorded {formatDateTime(e.recordedAt)}</p>
-                            <pre className="text-xs bg-white border rounded-lg p-3 overflow-x-auto max-h-80">{JSON.stringify(e.payload ?? {}, null, 2)}</pre>
+                      {expanded && (
+                        <tr className="hover:!bg-transparent">
+                          <td colSpan={5} className="bg-muted/40">
+                            <p className="mb-2 text-xs text-muted-foreground">
+                              <span className="font-mono">{e.eventId}</span> · occurred {formatDateTime(e.occurredAt)} · recorded {formatDateTime(e.recordedAt)}
+                            </p>
+                            <pre className="max-h-80 overflow-auto rounded-lg border bg-card p-3 font-mono text-xs leading-relaxed">{JSON.stringify(e.payload ?? {}, null, 2)}</pre>
                           </td>
                         </tr>
                       )}
                     </Fragment>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  )
+                })}
+              </tbody>
+            </table>
           )}
         {data && <Pagination page={data.page ?? page} totalPages={data.totalPages ?? 1} totalElements={data.totalElements} onPage={setPage} />}
-      </div>
+      </TableCard>
     </PageShell>
   )
 }

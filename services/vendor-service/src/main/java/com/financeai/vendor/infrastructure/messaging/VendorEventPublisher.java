@@ -2,26 +2,21 @@ package com.financeai.vendor.infrastructure.messaging;
 
 import com.financeai.vendor.domain.Vendor;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
-/** Publishes the platform-wide event envelope (see CONTRACTS §3) after the DB transaction commits. */
-@Slf4j
+/** Publishes the platform-wide event envelope (see CONTRACTS §3) through the transactional outbox. */
 @Component
 @RequiredArgsConstructor
 public class VendorEventPublisher {
 
-    private final KafkaTemplate<String, Object> kafkaTemplate;
+    private final OutboxStore outbox;
 
     public void publishCreated(Vendor vendor) {
         publish("vendor.created", vendor.getId(), vendorData(vendor));
@@ -63,29 +58,8 @@ public class VendorEventPublisher {
         envelope.put("entityId", String.valueOf(vendorId));
         envelope.put("data", data);
 
-        // After commit the vendor is already saved, so a broker outage is logged, never thrown to the caller.
-        Runnable send = () -> {
-            try {
-                kafkaTemplate.send(topic, String.valueOf(vendorId), envelope)
-                        .whenComplete((r, ex) -> {
-                            if (ex != null) log.error("Failed to publish {} for vendor id={}", topic, vendorId, ex);
-                            else log.debug("Published {} for vendor id={}", topic, vendorId);
-                        });
-            } catch (Exception e) {
-                log.error("Could not hand {} for vendor id={} to Kafka (event lost)", topic, vendorId, e);
-            }
-        };
-
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    send.run();
-                }
-            });
-        } else {
-            send.run();
-        }
+        // Same transaction as the vendor row: both commit or neither does. OutboxRelay delivers it to Kafka.
+        outbox.add(topic, String.valueOf(vendorId), envelope);
     }
 
     private String currentActor() {

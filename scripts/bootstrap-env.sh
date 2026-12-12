@@ -23,7 +23,12 @@ ensure JWT_SECRET         "$(hex 32)"    # >= 256 bit for HS256
 ensure INTERNAL_TOKEN     "$(hex 24)"    # service-to-service shared secret (X-Internal-Token)
 ensure ADMIN_EMAIL        "admin@financeai.com"
 ensure ADMIN_PASSWORD     "$(pass)"      # bootstrap admin login; change it after first sign-in
-ensure LLM_PROVIDER       "mock"
-ensure EMBEDDING_PROVIDER "hash"
+if command -v ollama >/dev/null 2>&1; then   # free local open-source model when Ollama is installed
+  ensure LLM_PROVIDER "ollama"; ensure EMBEDDING_PROVIDER "ollama"
+  ensure OLLAMA_MODEL "qwen3.5:4b"; ensure OLLAMA_EMBED_MODEL "nomic-embed-text"
+else
+  ensure LLM_PROVIDER "mock"; ensure EMBEDDING_PROVIDER "hash"
+  echo "  (Ollama not installed: running on the offline rule engine. Run 'make llm' for a real open-source model.)"
+fi
 
 echo "Secrets are in $ENV_FILE (never commit it). Admin login: $(grep '^ADMIN_EMAIL=' "$ENV_FILE" | cut -d= -f2) / $(grep '^ADMIN_PASSWORD=' "$ENV_FILE" | cut -d= -f2)"

@@ -29,7 +29,7 @@ def test_fence_quotes_and_escapes_untrusted_values():
 async def test_analysis_prompt_fences_vendor_data(monkeypatch):
     seen = {}
 
-    async def fake_complete(system, user):
+    async def fake_complete(system, user, **kwargs):
         seen.update(system=system, user=user)
         return None
 
@@ -43,7 +43,7 @@ async def test_analysis_prompt_fences_vendor_data(monkeypatch):
 async def test_chat_synthesis_prompt_is_fenced(monkeypatch):
     seen = []
 
-    async def fake_complete(system, user):
+    async def fake_complete(system, user, **kwargs):
         seen.append((system, user))
         return None
 
@@ -82,7 +82,7 @@ def test_verify_rejects_passed_claim_when_failed():
 
 
 async def test_summary_falls_back_to_template_when_llm_contradicts_rules(monkeypatch):
-    async def lying(system, user):
+    async def lying(system, user, **kwargs):
         return "Everything is fine, this is a LOW risk invoice."
 
     monkeypatch.setattr(analysis, "complete", lying)
@@ -92,7 +92,7 @@ async def test_summary_falls_back_to_template_when_llm_contradicts_rules(monkeyp
 
 
 async def test_summary_uses_llm_text_only_when_consistent(monkeypatch):
-    async def good(system, user):
+    async def good(system, user, **kwargs):
         return GOOD
 
     monkeypatch.setattr(analysis, "complete", good)
@@ -113,7 +113,7 @@ def test_reply_keeps_codes():
 
 
 async def test_llm_chat_reply_dropping_codes_falls_back_to_template(monkeypatch):
-    async def lossy(system, user):
+    async def lossy(system, user, **kwargs):
         return "All good, nothing to see."
 
     monkeypatch.setattr(supervisor, "complete", lossy)

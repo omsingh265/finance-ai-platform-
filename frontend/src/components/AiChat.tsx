@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Bot, Check, ChevronDown, SendHorizontal, Wrench, X } from 'lucide-react'
 import api from '../lib/axios'
 import { errorDetail, errorStatus, type ChatResponse } from '../lib/types'
 import { AI_MODEL_KEY, SUGGESTIONS, useAiModel } from '../lib/ai'
+import { cn } from '../lib/utils'
 import Markdown from './Markdown'
 
 interface ChatMessage {
@@ -17,37 +19,49 @@ function MetaBlock({ meta }: { meta: ChatResponse }) {
   const tools = meta.tools_used ?? []
   const trace = meta.trace ?? []
   return (
-    <div className="mt-2 text-xs text-gray-500">
-      <div className="flex items-center gap-2 flex-wrap">
-        {meta.agent && <span className="bg-violet-100 text-violet-700 px-2 py-0.5 rounded-full font-medium">{meta.agent}</span>}
+    <div className="mt-2.5 text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {meta.agent && <span className="rounded-full bg-info-soft px-2 py-0.5 font-semibold text-brand">{meta.agent}</span>}
         {(meta.agents_used ?? []).filter((a) => a !== meta.agent).map((a) => (
-          <span key={a} className="bg-gray-200 text-gray-600 px-2 py-0.5 rounded-full">{a}</span>
+          <span key={a} className="rounded-full bg-background px-2 py-0.5">{a}</span>
         ))}
-        {meta.model && <span className="text-gray-400">{meta.model}</span>}
+        {meta.model && <span className="font-mono">{meta.model}</span>}
         {(tools.length > 0 || trace.length > 0) && (
-          <button onClick={() => setOpen((o) => !o)} className="text-blue-600 hover:underline">
+          <button
+            type="button"
+            onClick={() => setOpen((o) => !o)}
+            aria-expanded={open}
+            className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-medium text-brand hover:bg-background"
+          >
+            <Wrench className="h-3 w-3" aria-hidden="true" />
             {open ? 'Hide' : 'Show'} tools / trace ({tools.length})
+            <ChevronDown className={cn('h-3 w-3 transition-transform', open && 'rotate-180')} aria-hidden="true" />
           </button>
         )}
       </div>
       {open && (
-        <div className="mt-2 bg-white rounded-lg border p-2 space-y-2">
+        <div className="mt-2 space-y-2 rounded-lg border bg-background p-2.5">
           {tools.length > 0 && (
-            <ul className="space-y-1">
+            <ul className="flex flex-wrap gap-1.5">
               {tools.map((t, i) => (
-                <li key={i} className="flex gap-2 items-start">
-                  <span className={t.ok ? 'text-green-600' : 'text-red-600'}>{t.ok ? '✓' : '✗'}</span>
-                  <span className="font-mono">{t.tool}</span>
-                  {t.args != null && <span className="font-mono text-gray-400 break-all">{JSON.stringify(t.args)}</span>}
+                <li
+                  key={i}
+                  title={t.args != null ? JSON.stringify(t.args) : undefined}
+                  className={cn('inline-flex max-w-full items-center gap-1 rounded-md px-2 py-1 font-mono', t.ok ? 'bg-success-soft text-success' : 'bg-danger-soft text-danger')}
+                >
+                  {t.ok ? <Check className="h-3 w-3 shrink-0" aria-hidden="true" /> : <X className="h-3 w-3 shrink-0" aria-hidden="true" />}
+                  <span className="sr-only">{t.ok ? 'succeeded:' : 'failed:'}</span>
+                  <span className="truncate">{t.tool}</span>
+                  {t.args != null && <span className="truncate opacity-70">{JSON.stringify(t.args)}</span>}
                 </li>
               ))}
             </ul>
           )}
           {trace.length > 0 && (
-            <ol className="list-decimal pl-5 space-y-0.5">
+            <ol className="list-decimal space-y-0.5 pl-5">
               {trace.map((s, i) => (
                 <li key={i}>
-                  <span className="font-medium">{String(s.step)}</span>
+                  <span className="font-medium text-foreground">{String(s.step)}</span>
                   {s.agent ? ` · ${s.agent}` : ''}{s.detail ? ` — ${s.detail}` : ''}
                 </li>
               ))}
@@ -56,6 +70,27 @@ function MetaBlock({ meta }: { meta: ChatResponse }) {
         </div>
       )}
     </div>
+  )
+}
+
+function Typing() {
+  return (
+    <div className="flex items-end gap-2" role="status" aria-label="The assistant is typing">
+      <Avatar />
+      <div className="flex items-center gap-1 rounded-2xl rounded-bl-md bg-muted px-4 py-3">
+        {[0, 150, 300].map((d) => (
+          <span key={d} aria-hidden="true" className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground" style={{ animationDelay: `${d}ms` }} />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function Avatar() {
+  return (
+    <span aria-hidden="true" className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-white">
+      <Bot className="h-4 w-4" />
+    </span>
   )
 }
 
@@ -77,7 +112,9 @@ export default function AiChat({
   const [messages, setMessages] = useState<ChatMessage[]>([{ role: 'assistant', content: greeting }])
   const [input, setInput] = useState('')
   const [sessionId, setSessionId] = useState<string | undefined>()
-  const bottomRef = useRef<HTMLDivElement>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+  const mounted = useRef(false)
 
   const mutation = useMutation({
     mutationFn: (message: string) =>
@@ -96,10 +133,21 @@ export default function AiChat({
     },
   })
 
+  // Scroll only the message list (never the page), and not on the first render.
   useEffect(() => {
-    // scrollIntoView may be missing in non-browser environments
-    bottomRef.current?.scrollIntoView?.({ behavior: 'smooth' })
+    if (!mounted.current) { mounted.current = true; return }
+    const el = scrollRef.current
+    if (!el || typeof el.scrollTo !== 'function') return
+    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    el.scrollTo({ top: el.scrollHeight, behavior: calm ? 'auto' : 'smooth' })
   }, [messages, mutation.isPending])
+
+  useEffect(() => {
+    const el = inputRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, 128)}px`
+  }, [input])
 
   function send(text?: string) {
     const msg = (text ?? input).trim()
@@ -109,63 +157,80 @@ export default function AiChat({
     mutation.mutate(msg)
   }
 
+  function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault()
+      send()
+    }
+  }
+
+  const started = messages.length > 1
+
   return (
-    <div className={`bg-white rounded-xl border flex flex-col ${heightClass}`}>
-      <div className="px-5 py-4 border-b flex items-center gap-2">
-        <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-violet-600 flex items-center justify-center text-white text-xs font-bold">AI</div>
-        <div>
-          <p className="text-sm font-semibold text-gray-900">{title}</p>
-          <p className="text-xs text-gray-400">
-            {model ?? 'mock:rules'} · LangGraph supervisor{invoiceId != null ? ` · invoice #${invoiceId}` : ''}
+    <div className={cn('surface flex flex-col overflow-hidden', heightClass)}>
+      <div className="flex items-center gap-3 border-b px-5 py-3.5">
+        <span aria-hidden="true" className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm">
+          <Bot className="h-5 w-5" />
+        </span>
+        <div className="min-w-0">
+          <p className="truncate text-sm font-bold tracking-tight">{title}</p>
+          <p className="truncate text-xs text-muted-foreground">
+            <span className="font-mono">{model ?? '…'}</span> · LangGraph supervisor{invoiceId != null ? ` · invoice #${invoiceId}` : ''}
           </p>
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
+      <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
         {messages.map((m, i) => (
-          <div key={i} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-            <div className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
-              m.role === 'user' ? 'bg-blue-600 text-white rounded-br-sm whitespace-pre-wrap'
-                : m.error ? 'bg-red-50 text-red-700 rounded-bl-sm' : 'bg-gray-100 text-gray-800 rounded-bl-sm'
-            }`}>
+          <div key={i} className={cn('flex items-end gap-2', m.role === 'user' ? 'justify-end' : 'justify-start')}>
+            {m.role === 'assistant' && <Avatar />}
+            <div className={cn(
+              'max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed',
+              m.role === 'user' ? 'whitespace-pre-wrap rounded-br-md bg-primary text-primary-foreground'
+                : m.error ? 'rounded-bl-md border border-danger/20 bg-danger-soft text-danger' : 'rounded-bl-md bg-muted text-foreground',
+            )}>
               {m.role === 'user' ? m.content : <Markdown text={m.content} />}
               {m.meta && <MetaBlock meta={m.meta} />}
             </div>
           </div>
         ))}
-        {mutation.isPending && (
-          <div className="flex justify-start">
-            <div className="bg-gray-100 rounded-2xl rounded-bl-sm px-4 py-2.5 flex gap-1 items-center">
-              {[0, 150, 300].map((d) => (
-                <span key={d} className="w-1.5 h-1.5 rounded-full bg-gray-400 animate-bounce" style={{ animationDelay: `${d}ms` }} />
-              ))}
-            </div>
-          </div>
-        )}
-        <div ref={bottomRef} />
+        {mutation.isPending && <Typing />}
       </div>
 
-      <div className="px-4 pt-2 flex gap-2 flex-wrap">
-        {suggestions.map((s) => (
-          <button key={s} onClick={() => send(s)} disabled={mutation.isPending}
-            className="text-xs px-2.5 py-1 rounded-full border text-gray-600 hover:bg-gray-50 disabled:opacity-40">
-            {s}
-          </button>
-        ))}
-      </div>
-      <div className="px-4 py-3 flex gap-2">
-        <input
-          type="text"
+      {!started && (
+        <div className="flex flex-wrap gap-2 px-4 pb-2">
+          {suggestions.map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => send(s)}
+              disabled={mutation.isPending}
+              className="rounded-full border bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground shadow-sm transition-colors hover:border-ring hover:text-foreground disabled:opacity-40"
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="flex items-end gap-2 border-t px-4 py-3">
+        <textarea
+          ref={inputRef}
+          rows={1}
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && send()}
+          onKeyDown={onKeyDown}
           aria-label="Message to the AI assistant"
           placeholder={invoiceId != null ? 'Ask about this invoice…' : 'Ask about invoices, vendors, payments, policy…'}
-          className="flex-1 border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+          className="field max-h-32 resize-none py-2.5 leading-5"
         />
-        <button onClick={() => send()} disabled={!input.trim() || mutation.isPending}
-          className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-40 transition-colors">
-          Send
+        <button
+          type="button"
+          onClick={() => send()}
+          disabled={!input.trim() || mutation.isPending}
+          aria-label="Send message"
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground shadow-sm transition-all hover:brightness-110 active:scale-95 disabled:opacity-40"
+        >
+          <SendHorizontal className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
     </div>

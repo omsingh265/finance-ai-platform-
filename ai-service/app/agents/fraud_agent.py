@@ -7,7 +7,7 @@ from app import mcp_client
 
 NAME = "fraud"
 DESCRIPTION = "Scores invoices for fraud risk (duplicates, outliers, unknown/suspended vendors, date anomalies, ERP checks)."
-TOOLS = ["sql_query", "erp_lookup", "calculate"]
+TOOLS = ["sql_query", "erp_lookup"]
 
 # code -> (severity, points)
 RULES = {
@@ -198,10 +198,40 @@ def format_result(inv: dict, result: dict) -> str:
     return "\n".join(lines)
 
 
+PORTFOLIO_INVOICES_SQL = (
+    "SELECT id, invoice_number, vendor_name, total_amount, currency, status, risk_score, risk_level "
+    "FROM invoice.invoices WHERE risk_level IN ('HIGH','MEDIUM') AND status <> 'REJECTED' "
+    "ORDER BY risk_score DESC, id DESC LIMIT 8")
+PORTFOLIO_VENDORS_SQL = (
+    "SELECT vendor_name, count(*) AS invoices, count(*) FILTER (WHERE risk_level = 'HIGH') AS high, "
+    "max(risk_score) AS max_score FROM invoice.invoices WHERE status <> 'REJECTED' AND risk_level IS NOT NULL "
+    "GROUP BY vendor_name HAVING max(risk_score) >= 30 ORDER BY max(risk_score) DESC, count(*) DESC LIMIT 5")
+
+
+def format_portfolio(invoices: list[dict], vendors: list[dict]) -> str:
+    """Portfolio view for questions that name no invoice ("which vendors look risky?"). Uses stored risk scores."""
+    if not invoices:
+        return "No open invoice currently carries a MEDIUM or HIGH risk score."
+    lines = ["Highest-risk invoices (rejected ones excluded):"]
+    for r in invoices:
+        lines.append(f"- #{r['id']} {r['invoice_number']} {r['vendor_name']}, "
+                     f"{money(r['total_amount'], r.get('currency') or '')} [{r['status']}]: "
+                     f"{r['risk_level']} ({int(num(r['risk_score']))})")
+    if vendors:
+        lines.append("Vendors with elevated risk:")
+        for v in vendors:
+            lines.append(f"- {v['vendor_name']}: {int(num(v['invoices']))} invoice(s), "
+                         f"{int(num(v['high']))} HIGH, highest score {int(num(v['max_score']))}")
+    lines.append("Ask for 'analyze invoice <id>' to see the exact rule codes behind a score.")
+    return "\n".join(lines)
+
+
 async def run(state: AgentState) -> dict:
     inv = await resolve_invoice(state)
     if inv is None:
-        return {"summary": missing_invoice_message(state)
-                or "Fraud check needs an invoice: give an invoice id (e.g. 'analyze invoice 12') or number."}
+        if missing_invoice_message(state) is None:  # no invoice named at all: answer at portfolio level
+            invoices, vendors = await gather(sql(PORTFOLIO_INVOICES_SQL), sql(PORTFOLIO_VENDORS_SQL))
+            return {"summary": format_portfolio(invoices, vendors)}
+        return {"summary": missing_invoice_message(state)}
     result = await analyze(inv)
     return {"summary": format_result(inv, result), "data": result}

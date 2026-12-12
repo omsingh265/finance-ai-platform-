@@ -4,9 +4,9 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import MockAdapter from 'axios-mock-adapter'
-import api from '../lib/axios'
-import NavBar from './NavBar'
-import { useAuthStore } from '../store/authStore'
+import api from '../../lib/axios'
+import Sidebar from './Sidebar'
+import { useAuthStore } from '../../store/authStore'
 
 let mock: MockAdapter
 
@@ -14,7 +14,7 @@ function renderNav(role: string) {
   useAuthStore.setState({ token: 'acc', refreshToken: 'r1', user: { id: '1', email: 'u@x.y', role }, bootstrapped: true })
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter><NavBar /></MemoryRouter>
+      <MemoryRouter><Sidebar /></MemoryRouter>
     </QueryClientProvider>,
   )
 }
@@ -25,7 +25,7 @@ beforeEach(() => {
   mock.onGet('/notifications/unread-count').reply(200, { count: 0 })
 })
 
-describe('NavBar', () => {
+describe('Sidebar', () => {
   it('Sign out calls POST /auth/logout with the refresh token before clearing state', async () => {
     mock.onPost('/auth/logout').reply(204)
     renderNav('ADMIN')

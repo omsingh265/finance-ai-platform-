@@ -1,10 +1,20 @@
 import { useQuery } from '@tanstack/react-query'
+import api from './axios'
 
 export const AI_MODEL_KEY = ['ai-model']
+const FALLBACK_MODEL = 'mock:rules'
 
-/** Last model string returned by /ai/chat (shared so the dashboard can display it). */
+/** Model in use: seeded from /ai/health, then replaced by the model string of each /ai/chat answer. */
 export function useAiModel() {
-  return useQuery<string>({ queryKey: AI_MODEL_KEY, queryFn: () => 'mock:rules', staleTime: Infinity })
+  return useQuery<string>({
+    queryKey: AI_MODEL_KEY,
+    queryFn: () =>
+      api.get<{ checks?: Record<string, string> }>('/ai/health')
+        .then((r) => r.data?.checks?.llm_provider || FALLBACK_MODEL)
+        .catch(() => FALLBACK_MODEL),
+    staleTime: Infinity,
+    retry: false,
+  })
 }
 
 export const SUGGESTIONS = [

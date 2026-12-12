@@ -1,9 +1,11 @@
 import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { Building2, Mail, Phone, Plus, Search, Trash2 } from 'lucide-react'
 import api from '../lib/axios'
+import { formatDate } from '../lib/format'
 import { useCan } from '../lib/permissions'
 import { errorDetail } from '../lib/types'
-import { ErrorNote, Field, Modal } from '../components/ui'
+import { Avatar, Badge, Button, EmptyState, ErrorNote, Field, Input, Modal, PageShell, Pagination, Segmented, SkeletonRows, TableCard, type Tone } from '../components/ui'
 
 type VendorStatus = 'ACTIVE' | 'INACTIVE' | 'SUSPENDED'
 
@@ -26,11 +28,13 @@ interface PageResponse {
   last: boolean
 }
 
-const STATUS_COLORS: Record<VendorStatus, string> = {
-  ACTIVE:    'bg-green-100 text-green-700',
-  INACTIVE:  'bg-gray-100 text-gray-600',
-  SUSPENDED: 'bg-red-100 text-red-700',
-}
+const STATUS_TONE: Record<VendorStatus, Tone> = { ACTIVE: 'success', INACTIVE: 'neutral', SUSPENDED: 'danger' }
+const STATUS_OPTIONS = [
+  { value: '', label: 'All' },
+  { value: 'ACTIVE', label: 'Active' },
+  { value: 'INACTIVE', label: 'Inactive' },
+  { value: 'SUSPENDED', label: 'Suspended' },
+]
 
 const FIELDS = [
   { key: 'name', label: 'Name *' },
@@ -56,29 +60,27 @@ function AddVendorModal({ onClose, onCreated }: { onClose: () => void; onCreated
       <form onSubmit={(e) => { e.preventDefault(); mutation.mutate(form) }} className="space-y-3">
         {FIELDS.map(({ key, label }) => (
           <Field key={key} label={label}>
-            {(id) => (
-              <input
-                id={id}
-                type={key === 'email' ? 'email' : 'text'}
-                value={form[key]}
-                onChange={set(key)}
-                className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            )}
+            {(id) => <Input id={id} type={key === 'email' ? 'email' : 'text'} value={form[key]} onChange={set(key)} />}
           </Field>
         ))}
         {mutation.isError && <ErrorNote>{errorDetail(mutation.error, 'Failed to create vendor')}</ErrorNote>}
-        <div className="flex gap-3 pt-2 justify-end">
-          <button type="button" onClick={onClose} className="px-4 py-2 text-sm rounded-lg border hover:bg-gray-50">Cancel</button>
-          <button
-            type="submit"
-            disabled={mutation.isPending}
-            className="px-4 py-2 text-sm rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
-          >
-            {mutation.isPending ? 'Creating…' : 'Create'}
-          </button>
+        <div className="flex justify-end gap-3 pt-2">
+          <Button onClick={onClose}>Cancel</Button>
+          <Button type="submit" variant="primary" loading={mutation.isPending}>{mutation.isPending ? 'Creating…' : 'Create'}</Button>
         </div>
       </form>
+    </Modal>
+  )
+}
+
+function DeleteVendorModal({ vendor, onClose, onConfirm, pending }: { vendor: Vendor; onClose: () => void; onConfirm: () => void; pending: boolean }) {
+  return (
+    <Modal title="Delete vendor" onClose={onClose}>
+      <p className="text-sm text-muted-foreground">Delete <span className="font-semibold text-foreground">{vendor.name}</span>? This cannot be undone.</p>
+      <div className="mt-5 flex justify-end gap-3">
+        <Button onClick={onClose}>Cancel</Button>
+        <Button variant="danger" icon={Trash2} loading={pending} onClick={onConfirm}>Delete</Button>
+      </div>
     </Modal>
   )
 }
@@ -87,134 +89,90 @@ export default function Vendors() {
   const qc = useQueryClient()
   const [page, setPage] = useState(0)
   const [search, setSearch] = useState('')
+  const [status, setStatus] = useState('')
   const [showAdd, setShowAdd] = useState(false)
+  const [deleting, setDeleting] = useState<Vendor | null>(null)
   const canWrite = useCan('vendor:write')
 
   const { data, isLoading, isError } = useQuery<PageResponse>({
-    queryKey: ['vendors', page, search],
+    queryKey: ['vendors', page, search, status],
     queryFn: () =>
-      api.get('/vendors', { params: { page, size: 20, search: search || undefined } })
+      api.get('/vendors', { params: { page, size: 20, search: search || undefined, status: status || undefined } })
          .then((r) => r.data),
+    placeholderData: keepPreviousData,
     staleTime: 30_000,
   })
 
   const deleteMutation = useMutation({
     mutationFn: (id: number) => api.delete(`/vendors/${id}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['vendors'] }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['vendors'] }); setDeleting(null) },
+    onError: () => setDeleting(null),
   })
 
+  const rows = data?.content ?? []
+
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="max-w-6xl mx-auto px-4 py-8">
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">Vendors</h1>
-            <p className="text-sm text-gray-500 mt-0.5">
-              {data ? `${data.totalElements} total` : ''}
-            </p>
-          </div>
-          {canWrite && (
-            <button
-              onClick={() => setShowAdd(true)}
-              className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700"
-            >
-              + Add Vendor
-            </button>
-          )}
+    <PageShell
+      title="Vendors"
+      subtitle={data ? `${data.totalElements} total` : 'Suppliers you pay'}
+      actions={canWrite && <Button variant="primary" icon={Plus} onClick={() => setShowAdd(true)}>Add Vendor</Button>}
+    >
+      {deleteMutation.isError && <div className="mb-4"><ErrorNote>{errorDetail(deleteMutation.error, 'Could not delete vendor')}</ErrorNote></div>}
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <div className="relative w-full sm:w-80">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <Input aria-label="Search vendors" type="text" placeholder="Search by name or email…" value={search}
+            onChange={(e) => { setSearch(e.target.value); setPage(0) }} className="pl-9" />
         </div>
+        <Segmented label="Filter by status" value={status} onChange={(v) => { setStatus(v); setPage(0) }} options={STATUS_OPTIONS} />
+      </div>
 
-        {deleteMutation.isError && <div className="mb-4"><ErrorNote>{errorDetail(deleteMutation.error, 'Could not delete vendor')}</ErrorNote></div>}
-        <div className="mb-4">
-          <input
-            aria-label="Search vendors"
-            type="text"
-            placeholder="Search by name or email…"
-            value={search}
-            onChange={(e) => { setSearch(e.target.value); setPage(0) }}
-            className="border rounded-lg px-3 py-2 text-sm w-72 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-        </div>
-
-        <div className="bg-white rounded-xl shadow-sm border overflow-hidden">
-          {isLoading && (
-            <div className="p-8 text-center text-gray-400 text-sm">Loading…</div>
-          )}
-          {isError && (
-            <div className="p-8 text-center text-red-500 text-sm">Failed to load vendors.</div>
-          )}
-          {data && data.content.length === 0 && (
-            <div className="p-8 text-center text-gray-400 text-sm">No vendors found.</div>
-          )}
-          {data && data.content.length > 0 && (
-            <table className="w-full text-sm">
-              <thead className="bg-gray-50 border-b">
-                <tr>
-                  {['Name', 'Email', 'Phone', 'Category', 'Status', 'Created By', canWrite ? 'Actions' : ''].map((h, hi) => (
-                    <th key={hi} className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">
-                      {h}
-                    </th>
-                  ))}
-                </tr>
+      <TableCard>
+        {isError ? <div className="p-4"><ErrorNote>Failed to load vendors.</ErrorNote></div>
+          : !isLoading && rows.length === 0 ? <EmptyState icon={Building2} title="No vendors found" hint={search || status ? 'Try a different search or status.' : 'Add your first vendor to start receiving invoices.'} />
+          : (
+            <table className="dt">
+              <thead>
+                <tr><th>Vendor</th><th>Contact</th><th>Category</th><th>Status</th><th>Added</th>{canWrite && <th><span className="sr-only">Actions</span></th>}</tr>
               </thead>
-              <tbody className="divide-y divide-gray-100">
-                {data.content.map((v) => (
-                  <tr key={v.id} className="hover:bg-gray-50">
-                    <td className="px-4 py-3 font-medium text-gray-900">{v.name}</td>
-                    <td className="px-4 py-3 text-gray-600">{v.email}</td>
-                    <td className="px-4 py-3 text-gray-500">{v.phone ?? '—'}</td>
-                    <td className="px-4 py-3 text-gray-500">{v.category ?? '—'}</td>
-                    <td className="px-4 py-3">
-                      <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${STATUS_COLORS[v.status]}`}>
-                        {v.status}
+              <tbody>
+                {isLoading ? <SkeletonRows cols={canWrite ? 6 : 5} /> : rows.map((v) => (
+                  <tr key={v.id}>
+                    <td>
+                      <span className="flex items-center gap-3">
+                        <Avatar name={v.name} />
+                        <span className="font-semibold">{v.name}</span>
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-gray-500">{v.createdBy}</td>
-                    <td className="px-4 py-3">
-                      {canWrite && (
-                        <button
-                          onClick={() => { if (confirm(`Delete ${v.name}?`)) deleteMutation.mutate(v.id) }}
-                          className="text-red-500 hover:text-red-700 text-xs"
-                        >
-                          Delete
-                        </button>
-                      )}
+                    <td className="text-muted-foreground">
+                      <span className="flex items-center gap-1.5"><Mail className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />{v.email}</span>
+                      {v.phone && <span className="mt-0.5 flex items-center gap-1.5 text-xs"><Phone className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />{v.phone}</span>}
                     </td>
+                    <td>{v.category ? <Badge dot={false}>{v.category}</Badge> : <span className="text-muted-foreground">—</span>}</td>
+                    <td><Badge tone={STATUS_TONE[v.status] ?? 'neutral'}>{v.status}</Badge></td>
+                    <td className="whitespace-nowrap text-muted-foreground">
+                      {formatDate(v.createdAt)}
+                      <span className="block text-xs">by {v.createdBy}</span>
+                    </td>
+                    {canWrite && (
+                      <td className="r">
+                        <Button variant="ghost" size="sm" icon={Trash2} aria-label={`Delete ${v.name}`} onClick={() => setDeleting(v)}>Delete</Button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
             </table>
           )}
-        </div>
-
-        {data && data.totalPages > 1 && (
-          <div className="flex items-center gap-3 mt-4 justify-end">
-            <button
-              onClick={() => setPage((p) => p - 1)}
-              disabled={page === 0}
-              className="px-3 py-1.5 text-sm border rounded-lg disabled:opacity-40 hover:bg-gray-50"
-            >
-              Previous
-            </button>
-            <span className="text-sm text-gray-500">
-              Page {page + 1} of {data.totalPages}
-            </span>
-            <button
-              onClick={() => setPage((p) => p + 1)}
-              disabled={data.last}
-              className="px-3 py-1.5 text-sm border rounded-lg disabled:opacity-40 hover:bg-gray-50"
-            >
-              Next
-            </button>
-          </div>
-        )}
-      </div>
+        {data && <Pagination page={page} totalPages={data.totalPages} totalElements={data.totalElements} onPage={setPage} />}
+      </TableCard>
 
       {showAdd && canWrite && (
-        <AddVendorModal
-          onClose={() => setShowAdd(false)}
-          onCreated={() => qc.invalidateQueries({ queryKey: ['vendors'] })}
-        />
+        <AddVendorModal onClose={() => setShowAdd(false)} onCreated={() => qc.invalidateQueries({ queryKey: ['vendors'] })} />
       )}
-    </div>
+      {deleting && canWrite && (
+        <DeleteVendorModal vendor={deleting} pending={deleteMutation.isPending} onClose={() => setDeleting(null)} onConfirm={() => deleteMutation.mutate(deleting.id)} />
+      )}
+    </PageShell>
   )
 }

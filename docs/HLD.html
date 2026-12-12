@@ -296,7 +296,7 @@ footer.end { margin-top: 64px; padding-top: 18px; border-top: 1px solid var(--li
         <span class="pill"><b>8</b> Kafka topics</span>
         <span class="pill"><b>6</b> AI agents</span>
         <span class="pill"><b>6</b> MCP tools</span>
-        <span class="pill ok"><b>25/25</b> end-to-end checks · <b>632</b> unit tests passing</span>
+        <span class="pill ok"><b>25/25</b> end-to-end checks · <b>745</b> unit tests passing</span>
       </div>
       <div class="pipeline" aria-label="Invoice lifecycle">
         <div class="step"><i>INGEST</i><b>Upload</b><span>PDF, image or text lands in object storage</span></div>
@@ -335,7 +335,7 @@ footer.end { margin-top: 64px; padding-top: 18px; border-top: 1px solid var(--li
           <ul>
             <li>Show a realistic event-driven microservice system, end to end, on a laptop.</li>
             <li>Show a realistic agentic AI design: a supervisor, specialised agents, tools exposed over MCP, and RAG over policy documents.</li>
-            <li>Cost nothing. Everything is local, and the default language model is a deterministic rule engine, so no API key or GPU is needed.</li>
+            <li>Cost nothing. Everything is local and open source: a small model (Qwen3.5 4B) runs through Ollama, and deterministic fallbacks keep every feature working if the model is unavailable.</li>
           </ul>
         </div>
         <div class="card">
@@ -373,7 +373,7 @@ footer.end { margin-top: 64px; padding-top: 18px; border-top: 1px solid var(--li
           <tr><td>Data ownership</td><td>Each service owns its tables</td><td>One Postgres schema per service</td></tr>
           <tr><td>Auditability</td><td>No business event lost or silently edited</td><td>Audit consumer plus a database trigger that blocks UPDATE and DELETE</td></tr>
           <tr><td>Idempotency</td><td>Redelivered events are harmless</td><td>Unique keys (<code>event_id</code>, <code>invoice_id</code>) and state checks</td></tr>
-          <tr><td>Cost</td><td>$0 to run</td><td>Local containers, offline mock LLM, hash embeddings</td></tr>
+          <tr><td>Cost</td><td>$0 to run</td><td>Local containers and an open-source model via Ollama, with offline fallbacks</td></tr>
           <tr><td>Explainability</td><td>The user can see why the AI said something</td><td>Rule codes, tool-call trace, policy citations</td></tr>
           <tr><td>Safety</td><td>AI cannot change data or read secrets</td><td>Agents use only MCP tools; the SQL tool is read-only and schema-restricted</td></tr>
         </tbody>
@@ -427,8 +427,8 @@ footer.end { margin-top: 64px; padding-top: 18px; border-top: 1px solid var(--li
             <rect class="ai-n" x="40" y="408" width="200" height="96" rx="8"/>
             <text x="140" y="432" text-anchor="middle" class="t-head">LangGraph supervisor</text>
             <text x="140" y="452" text-anchor="middle" class="t-lbl">plan → agents → synthesize</text>
-            <text x="140" y="470" text-anchor="middle" class="t-note">keyword routing (mock)</text>
-            <text x="140" y="486" text-anchor="middle" class="t-note">or LLM routing</text>
+            <text x="140" y="470" text-anchor="middle" class="t-note">keywords + model routing</text>
+            <text x="140" y="486" text-anchor="middle" class="t-note">union, max 3 agents</text>
             <g>
               <rect class="node" x="278" y="408" width="104" height="30" rx="6"/><text x="330" y="427" text-anchor="middle" class="t-lbl">invoice</text>
               <rect class="node" x="392" y="408" width="104" height="30" rx="6"/><text x="444" y="427" text-anchor="middle" class="t-lbl">fraud</text>
@@ -463,7 +463,7 @@ footer.end { margin-top: 64px; padding-top: 18px; border-top: 1px solid var(--li
         <li><strong>Choreography over orchestration for business flow.</strong> No service drives invoice → payment → audit → notification. Each reacts to events, so adding a reaction means adding a consumer, not changing a producer.</li>
         <li><strong>Events are past-tense facts</strong> such as <code>invoice.status_changed</code>, carried in one common envelope.</li>
         <li><strong>AI is a peer service, not a layer.</strong> It consumes and publishes events like everyone else and reads data only through audited, constrained tools.</li>
-        <li><strong>Every integration has an offline default.</strong> LLM, embeddings, OCR fallback, ERP, bank and email all work with no external dependency.</li>
+        <li><strong>Every integration has a fallback.</strong> If the model is down the service uses templates and an offline search index; ERP, bank and email are simulated locally.</li>
       </ol>
     </section>
 
@@ -518,6 +518,7 @@ footer.end { margin-top: 64px; padding-top: 18px; border-top: 1px solid var(--li
             <li><strong>Invalid transitions</strong> return 409. <code>PAID</code> and <code>REJECTED</code> are terminal.</li>
             <li>Duplicate invoice numbers are allowed by the schema on purpose. Detecting them is the fraud agent’s job, not a database constraint.</li>
             <li>Stores the AI result (score, level, flags, issues, summary) on the invoice so the UI shows it without another hop.</li>
+            <li>Dashboard data: <code>GET /invoices/stats</code> (totals plus risk counts) and <code>GET /invoices/stats/trend?months=6</code> (invoiced and paid per month, empty months filled).</li>
           </ul>
           <dl class="kv">
             <dt>Publishes</dt><dd class="chips"><span class="chip ev">invoice.created</span><span class="chip ev">invoice.status_changed</span></dd>
@@ -583,11 +584,13 @@ footer.end { margin-top: 64px; padding-top: 18px; border-top: 1px solid var(--li
       </details>
 
       <details class="comp">
-        <summary><b>Frontend</b><span class="port">:3000 · React 18 · Vite · TypeScript · Tailwind</span><span class="one">Dashboard, vendors, invoices, payments, audit, notifications.</span></summary>
+        <summary><b>Frontend</b><span class="port">:3000 · React 18 · Vite · TypeScript · Tailwind</span><span class="one">A dashboard with a dark sidebar, light and dark themes, and live charts.</span></summary>
         <div class="body">
           <ul>
-            <li>Dashboard with live stats, recent activity and the AI chat. Invoice detail shows the AI risk panel, approve and reject, the audit timeline and an “ask AI” box.</li>
-            <li>The axios client adds the bearer token and refreshes it on a 401. The bell polls the unread count every 15 seconds.</li>
+            <li><strong>Design system:</strong> colour, radius and shadow tokens in CSS variables (light and <code>.dark</code>), bundled fonts (no CDN), shared primitives (buttons, badges, tables, modal, skeletons) and dependency-free SVG charts (sparkline, area, donut, gauge, stacked bar), each with a hidden data table for screen readers. Components use tokens only, so dark mode works everywhere.</li>
+            <li><strong>Shell:</strong> collapsible dark sidebar (drawer on phones), header with breadcrumb, gateway and AI status pills (the AI pill names the model), theme toggle (system, light, dark, no flash on load) and a notification dropdown.</li>
+            <li><strong>Pages:</strong> dashboard (stat cards with sparklines, spend trend, status donut, risk breakdown, needs-attention list, activity timeline, AI chat), vendors, invoices with filters and an upload dropzone, invoice detail (status stepper, risk gauge, flags, audit timeline), payments, audit log, notifications, and a split-screen sign-in.</li>
+            <li>The axios client adds the bearer token and refreshes it once for concurrent 401s. Motion is subtle and switched off under reduced-motion. Every page is checked in light, dark and phone width with screenshots and axe-core (<code>frontend/scripts/shots.mjs</code>).</li>
           </ul>
         </div>
       </details>
@@ -674,7 +677,7 @@ footer.end { margin-top: 64px; padding-top: 18px; border-top: 1px solid var(--li
 
       <h3>Patterns used</h3>
       <div class="grid g2">
-        <div class="card"><h4>Publish after commit</h4><p>Events go out only once the database transaction has committed. Otherwise a consumer could react to data that later rolls back, or look up a row that is not visible yet. The AI agents query the database for the invoice they just heard about, so this matters.</p></div>
+        <div class="card"><h4>Transactional outbox</h4><p>The invoice, payment and vendor services write each event to an <code>outbox_events</code> table in the same transaction as the data; a relay then publishes it to Kafka, at-least-once and in order. Consumers never see data that later rolls back, and no event is lost if Kafka is down or the process dies (drill: <code>make outbox-drill</code>). This matters because the AI agents query the database for the invoice they just heard about.</p></div>
         <div class="card"><h4>Idempotent consumers</h4><p>Kafka is at-least-once. Audit uses <code>UNIQUE(event_id)</code>, payment uses <code>UNIQUE(invoice_id)</code>, invoice uses state checks.</p></div>
         <div class="card"><h4>Group per service</h4><p>Each service has its own consumer group, so each one independently receives every event it subscribes to.</p></div>
         <div class="card"><h4>Retry, then dead-letter</h4><p>Every Java consumer retries with exponential backoff (5 attempts, 1 to 15 seconds) and then publishes the record to <code>&lt;topic&gt;.DLT</code>, so a poison message never blocks a partition and is never silently dropped. Malformed JSON goes straight to the DLT. The AI consumer commits offsets manually, only after its result is published or dead-lettered.</p></div>
@@ -686,7 +689,7 @@ footer.end { margin-top: 64px; padding-top: 18px; border-top: 1px solid var(--li
       <div class="callout crit">
         <span class="t">Deliberately not here (still open)</span>
         <ul>
-          <li><strong>Transactional outbox.</strong> “After commit” still has a small window: the commit succeeds and the process dies before publishing, so the event is lost. An outbox table written in the same transaction, plus a relay, closes it. It is the first thing to add for production.</li>
+          <li><strong>Change-data-capture for the outbox.</strong> The outbox is implemented (invoice, payment and vendor services) with a polling relay, so delivery can lag by about a second; Debezium would remove that but needs Kafka Connect. The ai-service producer is not covered: it re-publishes on redelivery.</li>
           <li><strong>Schema registry and event versioning.</strong> The envelope is unversioned.</li>
           <li><strong>Cross-topic ordering.</strong> Only per-key order within a topic is guaranteed.</li>
         </ul>
@@ -702,13 +705,16 @@ footer.end { margin-top: 64px; padding-top: 18px; border-top: 1px solid var(--li
         <div class="card"><h4>Interactive, chat</h4><p><code>POST /ai/chat</code> → the supervisor decides which agents to run for a natural-language question, then synthesises one answer.</p></div>
       </div>
 
-      <h3>7.2 Why the demo is free: the LLM provider seam</h3>
-      <p><code>LLM_PROVIDER</code> is one of <code>mock</code> (default), <code>ollama</code> (free, local) or <code>openai</code> (paid, opt-in). A provider implements one method, <code>complete(system, user)</code>, returning text or nothing.</p>
+      <h3>7.2 The language model: open source, local, and optional</h3>
+      <p>The service runs <strong>Qwen3.5 4B</strong> for chat and <strong>nomic-embed-text</strong> for embeddings through <strong>Ollama</strong>, a free open-source runtime installed natively on the Mac so it can use the GPU (Docker on macOS cannot). <code>make llm</code> installs and configures it. <code>LLM_PROVIDER</code> selects <code>ollama</code> (default), <code>openai</code> (paid, opt-in) or <code>mock</code> (no model). A provider implements one method, <code>complete(system, user)</code>, returning text or nothing.</p>
       <ul>
-        <li><strong>mock</strong> returns nothing, and every caller has a deterministic fallback. Routing is keyword-based and answers are templated from tool results. The agents, tools, graph and data flow are all real. Only the prose is templated.</li>
-        <li><strong>ollama</strong> and <strong>openai</strong> improve the wording of the final answer and the routing. They never change the facts: scores, flags and numbers always come from rules and SQL.</li>
+        <li><strong>What the model does:</strong> it routes a question to agents, writes the final answer and the invoice summary, and answers policy questions from retrieved text. It never produces facts.</li>
+        <li><strong>Routing is a union.</strong> Keyword rules and the model each pick agents; keyword agents come first and the model can only add (maximum three). On 23 labelled questions this scored 100% against 87% for keywords alone, at a median 0.8 s per routing call (<code>make llm-eval</code>).</li>
+        <li><strong>Small-model realities.</strong> Qwen3.5 on Ollama’s MLX runner has no structured-output mode, so the prompt asks for JSON and the parser is tolerant (it even accepts <code>[{"name": "fraud"}]</code>). The client detects the HTTP 501 once and stops sending <code>format</code>. <code>think: false</code> avoids hidden reasoning tokens.</li>
+        <li><strong>Resilience.</strong> A circuit breaker (3 failures, 60 s), a concurrency cap of 2 for the single GPU, per-call time budgets and a background warm-up. If Ollama stops, every caller falls back to deterministic templates and policy search falls back to a second offline index, so chat, reviews and policy answers keep working. It recovers by itself when Ollama returns.</li>
+        <li><strong>Measured on an Apple M5 with 16 GB:</strong> about 35 tokens/s; the loaded model uses about 6 GB of RAM and is unloaded after 10 idle minutes.</li>
       </ul>
-      <div class="callout note"><span class="t">Guardrail by design</span><p>The LLM composes sentences. Rules and SQL produce facts. A weak or hallucinating model cannot invent a risk score.</p></div>
+      <div class="callout note"><span class="t">Guardrail by design</span><p>The LLM composes sentences. Rules and SQL produce facts. A summary or answer is accepted only if it still carries every rule code the agents reported; otherwise the template is used. A weak or hallucinating model cannot invent a risk score or drop a flag.</p></div>
 
       <h3>7.3 LangGraph supervisor and agents</h3>
       <p>The supervisor builds a <em>plan</em>, an ordered list of agents, instead of choosing one. “Review invoice 12” runs fraud, then compliance, then invoice details, then one synthesised answer. State carried through the graph: <code>message</code>, <code>invoice_id</code>, <code>plan</code>, <code>findings</code>, <code>tools_used</code>, <code>trace</code>, <code>reply</code>.</p>
@@ -789,13 +795,13 @@ footer.end { margin-top: 64px; padding-top: 18px; border-top: 1px solid var(--li
       <div class="flow">
         <div><b>3 policy files</b><span>accounts payable, fraud indicators, vendor onboarding</span></div><div class="arrow">→</div>
         <div><b>chunk</b><span>by heading and paragraph, 28 chunks</span></div><div class="arrow">→</div>
-        <div><b>embed</b><span>hash (default), Ollama or OpenAI</span></div><div class="arrow">→</div>
+        <div><b>embed</b><span>Ollama nomic-embed-text (768-dim); hash as offline fallback</span></div><div class="arrow">→</div>
         <div><b>Qdrant</b><span>cosine, deterministic point ids</span></div><div class="arrow">→</div>
         <div><b>top-k + source</b><span>answer with citations</span></div>
       </div>
       <ul>
         <li>The policies are ingested automatically at startup. Point ids are deterministic, so re-ingesting never duplicates.</li>
-        <li><strong>Embeddings</strong> are pluggable. The default <code>hash</code> provider is a deterministic bag-of-words and bigram feature hash, 256 dimensions, with no dependencies. It suits a small keyword-rich corpus. If the dimension changes, the collection is recreated.</li>
+        <li><strong>Embeddings</strong> come from <code>nomic-embed-text</code> through Ollama, in batches, with its task prefixes (<code>search_document:</code> and <code>search_query:</code>), which improves retrieval. Every chunk is also written to a second collection with dependency-free hash embeddings, so policy search still works if the embedding model is unreachable. If the model’s dimension changes, the collection is recreated.</li>
         <li>An answer is written by the LLM from the retrieved chunks when one is configured, otherwise it is an extractive quote with its source.</li>
       </ul>
 
@@ -806,6 +812,37 @@ footer.end { margin-top: 64px; padding-top: 18px; border-top: 1px solid var(--li
         <div><b>confidence</b><span>share of key fields found, 0 to 1</span></div>
       </div>
       <p>An LLM refinement pass runs only when a real provider is configured. The confidence is stored on the invoice so a person can decide how far to trust an auto-extracted one.</p>
+
+      <h3>7.7 When each agent and tool runs</h3>
+      <p>Agents never start by themselves. Only two things start them, and each agent runs only when the event path or the supervisor's plan calls for it. A plan holds at most three agents and they run one after another; independent queries inside one agent run in parallel.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Trigger</th><th>Started by</th><th>What runs</th></tr></thead>
+        <tbody>
+          <tr><td>Automatic review</td><td>Kafka <code>invoice.created</code></td><td>The <strong>fraud</strong> agent, then <strong>compliance</strong>, always. No other agent runs on this path.</td></tr>
+          <tr><td>Chat question</td><td>A message to <code>/ai/chat</code></td><td>Whatever agents the supervisor plans, up to three.</td></tr>
+          <tr><td>Upload extraction</td><td>invoice-service calls <code>/ai/extract/invoice</code></td><td>No agent: a rule-based parser, with the model filling only missing fields.</td></tr>
+          <tr><td>Service start</td><td>The AI service boots</td><td>No agent: loads the policies into Qdrant, warms the model, starts the Kafka consumer.</td></tr>
+        </tbody>
+      </table></div>
+
+      <div class="table-wrap"><table>
+        <thead><tr><th>Agent</th><th>Chosen in chat when the message contains</th><th>MCP calls it makes</th></tr></thead>
+        <tbody>
+          <tr><td><strong>fraud</strong></td><td>fraud, risk, suspicious, duplicate, anomaly, outlier</td><td><code>sql_query</code> three times (vendor master, duplicate numbers, history) plus <code>erp_lookup</code>, all in parallel</td></tr>
+          <tr><td><strong>compliance</strong></td><td>compliance, policy, tax, threshold, allowed, limit, approval; also the fallback for unrecognised questions</td><td><code>sql_query</code> to load the invoice, then one <code>rag_search</code> per issue found (or one for a policy question)</td></tr>
+          <tr><td><strong>audit</strong></td><td>audit, history, trail, who, when, timeline</td><td><code>sql_query</code> on <code>audit_logs</code>. A named invoice that does not exist gets “could not find invoice”, not unrelated events</td></tr>
+          <tr><td><strong>reporting</strong></td><td>report, summary, spend, total, top, by vendor / month / status</td><td><code>sql_query</code> three times, then <code>calculate</code> for the paid percentage</td></tr>
+          <tr><td><strong>reconciliation</strong></td><td>reconcile, mismatch, unpaid, failed payment, “no … payment”</td><td><code>sql_query</code> four times, in parallel</td></tr>
+          <tr><td><strong>invoice</strong></td><td>invoice, status, pending, list, overdue, approved, paid (only if nothing above matched)</td><td><code>sql_query</code></td></tr>
+        </tbody>
+      </table></div>
+      <ul>
+        <li>“Review” or “analyze invoice N” plans fraud, compliance and invoice together. “Riskiest pending invoice” first resolves an invoice id with one SQL call. Greetings run no agent.</li>
+        <li>The model can add agents to the plan (three at most) but can never remove one the keywords chose.</li>
+        <li><code>send_email</code> is called only by the supervisor, and only when the user explicitly asks to email something to an allow-listed address.</li>
+        <li><code>extract_invoice_document</code> is exposed for outside MCP clients; no built-in agent calls it. The manual <code>POST /ai/analyze/invoice/{id}</code> endpoint also exists but no screen is wired to it.</li>
+      </ul>
+      <div class="callout note"><span class="t">The model does not pick tools</span><p>Which tools an agent calls is fixed in its code. The language model never chooses a tool or writes SQL; it routes questions and words the final answer. That is what keeps scores and numbers reproducible.</p></div>
     </section>
 
     <!-- ===================================================== 8 -->
@@ -877,8 +914,9 @@ footer.end { margin-top: 64px; padding-top: 18px; border-top: 1px solid var(--li
           <tr><td>Frontend</td><td class="num">3000</td><td><code>npm run dev</code></td></tr>
           <tr><td>API gateway</td><td class="num">8080</td><td>local JVM</td></tr>
           <tr><td>auth · vendor · invoice · payment · audit · notification</td><td class="num">8081–8086</td><td>local JVMs via <code>scripts/run-services.sh</code></td></tr>
+          <tr><td>Ollama (Qwen3.5 4B, nomic-embed-text)</td><td class="num">11434</td><td>native macOS service, GPU</td></tr>
           <tr><td>ai-service</td><td class="num">8010</td><td>Docker</td></tr>
-          <tr><td>mcp-server</td><td class="num">8020</td><td>Docker</td></tr>
+          <tr><td>mcp-server</td><td class="num">8021 (container 8020)</td><td>Docker</td></tr>
           <tr><td>Postgres · Redis · Kafka · MinIO · Qdrant · Kafka UI</td><td class="num">5432 · 6381 · 29092 · 9010/9011 · 6333 · 8090</td><td>Docker</td></tr>
         </tbody>
       </table></div>
@@ -894,7 +932,7 @@ footer.end { margin-top: 64px; padding-top: 18px; border-top: 1px solid var(--li
           <tr><td>MinIO</td><td>S3 or GCS</td></tr>
           <tr><td>Redis, Qdrant containers</td><td>Managed Redis, a Qdrant cluster or managed vector database</td></tr>
           <tr><td>Secrets in YAML</td><td>A secret manager and workload identity</td></tr>
-          <tr><td><code>mock</code> LLM</td><td>A hosted or self-hosted model behind the same provider interface</td></tr>
+          <tr><td>Ollama on a laptop GPU</td><td>A GPU inference server (vLLM, Ollama) or a hosted model behind the same provider interface</td></tr>
         </tbody>
       </table></div>
     </section>
@@ -906,7 +944,7 @@ footer.end { margin-top: 64px; padding-top: 18px; border-top: 1px solid var(--li
         <article><span class="id">D1</span><div><h4>Kafka events for business flow</h4><p><span class="alt">Instead of REST calls between services or an orchestrator service.</span> Loose coupling, a natural audit feed, easy to add consumers. <span class="cost">Cost: eventual consistency, harder tracing, at-least-once semantics to handle.</span></p></div></article>
         <article><span class="id">D2</span><div><h4>Schema per service in one Postgres</h4><p><span class="alt">Instead of shared tables or a database per service.</span> Keeps boundaries honest and cheap to run. <span class="cost">Cost: no cross-service foreign keys or joins, except the read-only AI tooling.</span></p></div></article>
         <article><span class="id">D3</span><div><h4>Flyway with ddl-auto: validate</h4><p><span class="alt">Instead of Hibernate auto-DDL.</span> Migrations are reviewable and repeatable, and the database is the source of truth. <span class="cost">Cost: SQL is written by hand.</span></p></div></article>
-        <article><span class="id">D4</span><div><h4>Mock LLM by default, pluggable providers</h4><p><span class="alt">Instead of requiring OpenAI.</span> Free, offline and deterministic for tests. <span class="cost">Cost: less fluent prose until a model is plugged in.</span></p></div></article>
+        <article><span class="id">D4</span><div><h4>Local open-source model with deterministic fallbacks</h4><p><span class="alt">Instead of a paid hosted API, or a model with no fallback.</span> Free, private, and fast enough on a laptop GPU, and the service still works if the model is off. The first design shipped a rule-only “mock” provider; it stays as the fallback and the offline test mode. <span class="cost">Cost: about 6 GB of RAM while loaded, a 4B model’s weaker reasoning (so facts stay rule-based), and an Ollama install on the host.</span></p></div></article>
         <article><span class="id">D5</span><div><h4>Rules for facts, LLM for prose</h4><p><span class="alt">Instead of letting the LLM score risk.</span> Reproducible, explainable, unit-testable, immune to hallucinated numbers. <span class="cost">Cost: rules need maintenance.</span></p></div></article>
         <article><span class="id">D6</span><div><h4>LangGraph supervisor with a plan</h4><p><span class="alt">Instead of one agent with every tool, or ad-hoc if/else.</span> Clear specialisation, inspectable steps, multi-agent answers. <span class="cost">Cost: more moving parts for a small domain.</span></p></div></article>
         <article><span class="id">D7</span><div><h4>MCP tool server</h4><p><span class="alt">Instead of DB and HTTP code inside the agents.</span> One constrained capability surface, reusable by other AI clients. <span class="cost">Cost: an extra hop.</span></p></div></article>
@@ -928,7 +966,7 @@ footer.end { margin-top: 64px; padding-top: 18px; border-top: 1px solid var(--li
       <p>Ticked items were fixed in the production-readiness pass that followed an independent code review; unticked items remain open.</p>
       <div class="grid g2">
         <div class="card"><h4>Correctness and reliability</h4>
-          <ul class="check"><li>Transactional outbox for guaranteed publication</li><li class="done">Retry with backoff, dead-letter topics, poison-message handling</li><li>Event versioning or a schema registry</li><li>Saga and compensation thinking for partial failure</li><li class="done">Optimistic locking on invoices and payments for concurrent changes</li></ul></div>
+          <ul class="check"><li class="done">Transactional outbox for guaranteed publication</li><li class="done">Retry with backoff, dead-letter topics, poison-message handling</li><li>Event versioning or a schema registry</li><li>Saga and compensation thinking for partial failure</li><li class="done">Optimistic locking on invoices and payments for concurrent changes</li></ul></div>
         <div class="card"><h4>Security</h4>
           <ul class="check"><li class="done">No secrets in YAML or code; generated per install</li><li>Per-service JWT validation or mutual TLS (today: shared internal token)</li><li class="done">Rate limiting and login lockout at the gateway</li><li class="done">Dedicated read-only DB role for the SQL tool</li><li>Curated views instead of raw tables for the SQL tool</li><li class="done">Upload size limits and magic-byte validation</li><li>Malware scanning of uploads</li><li>PII handling, encryption at rest, audit retention policy</li></ul></div>
         <div class="card"><h4>AI quality</h4>
@@ -952,6 +990,7 @@ footer.end { margin-top: 64px; padding-top: 18px; border-top: 1px solid var(--li
         <li><code>ai-service/app/agents/supervisor.py</code>, then each agent, then <code>app/mcp_client.py</code>.</li>
         <li><code>mcp-server/app/tools/sql_tool.py</code>: a worked example of letting an AI run SQL safely.</li>
         <li><code>scripts/smoke_e2e.py</code>: the whole system as an executable specification.</li>
+        <li><code>docs/INTERVIEW-BRIEF.md</code>: the same story in interview form, with a 30-second pitch, the trade-offs and 12 practice questions with short answers.</li>
       </ol>
 
       <h3>Try it yourself</h3>
@@ -963,7 +1002,7 @@ footer.end { margin-top: 64px; padding-top: 18px; border-top: 1px solid var(--li
         <li><span class="lvl">medium</span><b>Add a consumer</b>Post high-risk invoices somewhere new. No existing service needs to change.</li>
         <li><span class="lvl">medium</span><b>Add an MCP tool</b>For example <code>currency_convert</code>, and let the reporting agent use it.</li>
         <li><span class="lvl">medium</span><b>Plug in a real model</b>Install Ollama, pull <code>llama3.2</code> and <code>nomic-embed-text</code>, set <code>LLM_PROVIDER=ollama</code> and <code>EMBEDDING_PROVIDER=ollama</code>. Compare answers, and confirm the facts did not change.</li>
-        <li><span class="lvl">hard</span><b>Implement the outbox</b>Add it to the invoice service, then kill the process between commit and publish to prove it works.</li>
+        <li><span class="lvl">hard</span><b>Outbox with change-data-capture</b>The polling outbox is done and drill-tested; replace the poller with Debezium and compare latency.</li>
       </ol>
 
       <h3>Glossary</h3>
@@ -981,7 +1020,7 @@ footer.end { margin-top: 64px; padding-top: 18px; border-top: 1px solid var(--li
       </dl>
     </section>
 
-    <footer class="end">Finance AI Platform · High-Level Design · describes the hardened build verified on 2026-10-01 after the production-readiness pass (25 of 25 end-to-end checks; 191 Java, 203 AI, 184 MCP and 54 frontend tests).</footer>
+    <footer class="end">Finance AI Platform · High-Level Design · describes the hardened build verified on 2026-10-01 after the production-readiness pass (25 of 25 end-to-end checks on the real model; 195 Java, 264 AI, 184 MCP and 102 frontend tests).</footer>
   </main>
 </div>
 

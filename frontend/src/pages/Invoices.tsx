@@ -1,166 +1,82 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { AlertTriangle, FileText, FilePlus2, PenLine, RefreshCw, Search, UploadCloud, X } from 'lucide-react'
 import api from '../lib/axios'
-import { cleanParams, formatDate, formatMoney } from '../lib/format'
-import { errorDetail, type Invoice, type PageResponse, type Vendor } from '../lib/types'
+import { formatDate, formatMoney } from '../lib/format'
+import { errorDetail, type Invoice, type InvoiceStats, type PageResponse } from '../lib/types'
 import { POLL, usePolledQuery } from '../lib/polling'
-import { EmptyState, ErrorNote, Field, Modal, PageShell, Pagination, RiskBadge, Spinner, StatusBadge } from '../components/ui'
-import VendorCombobox from '../components/VendorCombobox'
+import { useDebouncedValue } from '../lib/useDebouncedValue'
+import { cn } from '../lib/utils'
+import {
+  Avatar, Button, EmptyState, ErrorNote, Input, PageShell, Pagination, RiskBadge, Segmented, Select, SkeletonRows, StatusBadge, TableCard,
+} from '../components/ui'
+import UploadModal from './invoices/UploadModal'
+import NewInvoiceModal from './invoices/NewInvoiceModal'
+import { buildInvoiceQuery, hasActiveFilters, isOverdue } from './invoices/logic'
 
-const ACCEPT = '.pdf,.png,.jpg,.jpeg,.txt'
 const TWO_MIN = 2 * 60 * 1000
+const SEARCH_DEBOUNCE_MS = 300
+const BAR_TONE: Record<string, string> = { LOW: 'bg-success', MEDIUM: 'bg-warning', HIGH: 'bg-danger' }
+const COLUMNS = ['Invoice', 'Issued', 'Due', 'Amount', 'Status', 'AI risk', 'Source']
 
-function UploadModal({ onClose }: { onClose: () => void }) {
-  const navigate = useNavigate()
-  const qc = useQueryClient()
-  const [file, setFile] = useState<File | null>(null)
-  const [vendor, setVendor] = useState<Vendor | null>(null)
-  const [dragging, setDragging] = useState(false)
-  const inputRef = useRef<HTMLInputElement>(null)
-
-  const mutation = useMutation({
-    mutationFn: () => {
-      const fd = new FormData()
-      fd.append('file', file as File)
-      if (vendor) fd.append('vendorId', String(vendor.id))
-      return api.post<Invoice>('/invoices/upload', fd, { timeout: 120_000 }).then((r) => r.data)
-    },
-    onSuccess: (inv) => {
-      qc.invalidateQueries({ queryKey: ['invoices'] })
-      qc.invalidateQueries({ queryKey: ['invoice-stats'] })
-      onClose()
-      navigate(`/invoices/${inv.id}`)
-    },
-  })
-
+function RiskCell({ inv }: { inv: Invoice }) {
+  const score = inv.riskScore
   return (
-    <Modal title="Upload invoice" onClose={onClose}>
-      <div
-        role="button"
-        tabIndex={0}
-        aria-label="Choose an invoice file to upload"
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inputRef.current?.click() } }}
-        onDragOver={(e) => { e.preventDefault(); setDragging(true) }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={(e) => { e.preventDefault(); setDragging(false); setFile(e.dataTransfer.files?.[0] ?? null) }}
-        onClick={() => inputRef.current?.click()}
-        className={`border-2 border-dashed rounded-xl p-8 text-center cursor-pointer text-sm ${dragging ? 'border-blue-500 bg-blue-50' : 'border-gray-300 hover:bg-gray-50'}`}
-      >
-        <input ref={inputRef} type="file" accept={ACCEPT} aria-label="Invoice file" tabIndex={-1} className="hidden" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-        {file ? (
-          <p className="text-gray-800 font-medium">{file.name} <span className="text-gray-400 font-normal">({Math.round(file.size / 1024)} KB)</span></p>
-        ) : (
-          <>
-            <p className="text-gray-700">Drag and drop a file here, or click to browse</p>
-            <p className="text-xs text-gray-400 mt-1">PDF, PNG, JPG or TXT · max 10 MB</p>
-          </>
-        )}
-      </div>
-      <div className="mt-4">
-        <VendorCombobox label="Vendor (optional — detected from the document if empty)" value={vendor} onChange={setVendor} />
-      </div>
-      {mutation.isError && <div className="mt-3"><ErrorNote>{errorDetail(mutation.error, 'Upload failed')}</ErrorNote></div>}
-      <div className="flex gap-3 mt-5 justify-end">
-        <button onClick={onClose} className="px-4 py-2 text-sm rounded-lg border hover:bg-gray-50">Cancel</button>
-        <button onClick={() => mutation.mutate()} disabled={!file || mutation.isPending}
-          className="px-4 py-2 text-sm rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2">
-          {mutation.isPending && <Spinner />}{mutation.isPending ? 'Uploading & extracting…' : 'Upload'}
-        </button>
-      </div>
-    </Modal>
+    <div className="flex min-w-[96px] flex-col gap-1.5">
+      <RiskBadge level={inv.riskLevel} score={score} />
+      {inv.riskLevel && score != null && (
+        <div className="h-1 w-full overflow-hidden rounded-full bg-muted" aria-hidden="true">
+          <div className={cn('h-full rounded-full', BAR_TONE[inv.riskLevel] ?? 'bg-muted-foreground')} style={{ width: `${Math.max(4, Math.min(100, score))}%` }} />
+        </div>
+      )}
+    </div>
   )
 }
 
-interface ItemForm { description: string; quantity: string; unitPrice: string }
-
-function NewInvoiceModal({ onClose }: { onClose: () => void }) {
+function InvoiceRow({ inv }: { inv: Invoice }) {
   const navigate = useNavigate()
-  const qc = useQueryClient()
-  const today = new Date().toISOString().slice(0, 10)
-  const [vendor, setVendor] = useState<Vendor | null>(null)
-  const [form, setForm] = useState({ invoiceNumber: '', vendorName: '', issueDate: today, dueDate: '', currency: 'USD', taxAmount: '0' })
-  const [items, setItems] = useState<ItemForm[]>([{ description: '', quantity: '1', unitPrice: '' }])
-
-  const subtotal = items.reduce((s, i) => s + (Number(i.quantity) || 0) * (Number(i.unitPrice) || 0), 0)
-  const tax = Number(form.taxAmount) || 0
-  const total = subtotal + tax
-
-  const mutation = useMutation({
-    mutationFn: () =>
-      api.post<Invoice>('/invoices', {
-        invoiceNumber: form.invoiceNumber,
-        vendorId: vendor?.id,
-        vendorName: form.vendorName,
-        issueDate: form.issueDate,
-        dueDate: form.dueDate,
-        currency: form.currency,
-        taxAmount: tax,
-        items: items.map((i) => ({ description: i.description, quantity: Number(i.quantity), unitPrice: Number(i.unitPrice) })),
-      }).then((r) => r.data),
-    onSuccess: (inv) => {
-      qc.invalidateQueries({ queryKey: ['invoices'] })
-      qc.invalidateQueries({ queryKey: ['invoice-stats'] })
-      onClose()
-      navigate(`/invoices/${inv.id}`)
-    },
-  })
-
-  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-    setForm((f) => ({ ...f, [k]: e.target.value }))
-  const setItem = (idx: number, k: keyof ItemForm, v: string) =>
-    setItems((list) => list.map((it, i) => (i === idx ? { ...it, [k]: v } : it)))
-
-  const valid = form.invoiceNumber && form.vendorName && form.issueDate && form.dueDate &&
-    items.length > 0 && items.every((i) => i.description && Number(i.quantity) > 0 && i.unitPrice !== '' && Number(i.unitPrice) >= 0)
-  const inputCls = 'w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500'
-
+  const overdue = isOverdue(inv)
+  const uploaded = inv.source === 'UPLOAD'
   return (
-    <Modal title="New invoice" onClose={onClose} wide>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Invoice number *">{(id) => <input id={id} className={inputCls} value={form.invoiceNumber} onChange={set('invoiceNumber')} />}</Field>
-        <VendorCombobox
-          label="Vendor (from master)"
-          value={vendor}
-          onChange={(v) => { setVendor(v); if (v) setForm((f) => ({ ...f, vendorName: v.name })) }}
-        />
-        <Field label="Vendor name *" className="col-span-2">{(id) => <input id={id} className={inputCls} value={form.vendorName} onChange={set('vendorName')} />}</Field>
-        <Field label="Issue date *">{(id) => <input id={id} type="date" className={inputCls} value={form.issueDate} onChange={set('issueDate')} />}</Field>
-        <Field label="Due date *">{(id) => <input id={id} type="date" className={inputCls} value={form.dueDate} onChange={set('dueDate')} />}</Field>
-        <Field label="Currency">{(id) => <input id={id} className={inputCls} value={form.currency} maxLength={3} onChange={(e) => setForm((f) => ({ ...f, currency: e.target.value.toUpperCase() }))} />}</Field>
-        <Field label="Tax amount">{(id) => <input id={id} type="number" min="0" step="0.01" className={inputCls} value={form.taxAmount} onChange={set('taxAmount')} />}</Field>
-      </div>
-
-      <h3 className="text-sm font-semibold text-gray-700 mt-5 mb-2">Line items</h3>
-      <div className="space-y-2">
-        {items.map((it, idx) => (
-          <div key={idx} className="grid grid-cols-12 gap-2 items-center">
-            <input aria-label={`Line ${idx + 1} description`} placeholder="Description" className={`${inputCls} col-span-6`} value={it.description} onChange={(e) => setItem(idx, 'description', e.target.value)} />
-            <input aria-label={`Line ${idx + 1} quantity`} type="number" min="0" step="1" placeholder="Qty" className={`${inputCls} col-span-2`} value={it.quantity} onChange={(e) => setItem(idx, 'quantity', e.target.value)} />
-            <input aria-label={`Line ${idx + 1} unit price`} type="number" min="0" step="0.01" placeholder="Unit price" className={`${inputCls} col-span-2`} value={it.unitPrice} onChange={(e) => setItem(idx, 'unitPrice', e.target.value)} />
-            <span className="col-span-1 text-xs text-gray-500 text-right">{formatMoney((Number(it.quantity) || 0) * (Number(it.unitPrice) || 0), form.currency || 'USD')}</span>
-            <button type="button" disabled={items.length === 1} onClick={() => setItems((l) => l.filter((_, i) => i !== idx))}
-              className="col-span-1 text-gray-400 hover:text-red-600 disabled:opacity-30" aria-label={`Remove line ${idx + 1}`}>✕</button>
+    <tr
+      className="cursor-pointer"
+      onClick={(e) => { if (!(e.target as HTMLElement).closest('a,button')) navigate(`/invoices/${inv.id}`) }}
+    >
+      <td>
+        <div className="flex items-center gap-3">
+          <Avatar name={inv.vendorName} />
+          <div className="min-w-0">
+            <p className="truncate font-semibold text-foreground">{inv.vendorName}</p>
+            <Link to={`/invoices/${inv.id}`} className="num text-xs font-medium text-brand hover:underline">{inv.invoiceNumber}</Link>
+            <div className="mt-1 flex items-center gap-2 sm:hidden">
+              <StatusBadge status={inv.status} />
+              <span className="num text-xs font-semibold">{formatMoney(inv.totalAmount, inv.currency)}</span>
+            </div>
           </div>
-        ))}
-      </div>
-      <button onClick={() => setItems((l) => [...l, { description: '', quantity: '1', unitPrice: '' }])} className="mt-2 text-sm text-blue-600 hover:underline">+ Add line</button>
-
-      <div className="mt-4 text-sm text-right space-y-0.5 text-gray-600">
-        <p>Subtotal: <span className="font-medium text-gray-900">{formatMoney(subtotal, form.currency || 'USD')}</span></p>
-        <p>Tax: <span className="font-medium text-gray-900">{formatMoney(tax, form.currency || 'USD')}</span></p>
-        <p>Total: <span className="font-bold text-gray-900">{formatMoney(total, form.currency || 'USD')}</span></p>
-      </div>
-
-      {mutation.isError && <div className="mt-3"><ErrorNote>{errorDetail(mutation.error, 'Failed to create invoice')}</ErrorNote></div>}
-      <div className="flex gap-3 mt-5 justify-end">
-        <button onClick={onClose} className="px-4 py-2 text-sm rounded-lg border hover:bg-gray-50">Cancel</button>
-        <button onClick={() => mutation.mutate()} disabled={!valid || mutation.isPending}
-          className="px-4 py-2 text-sm rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50">
-          {mutation.isPending ? 'Creating…' : 'Create'}
-        </button>
-      </div>
-    </Modal>
+        </div>
+      </td>
+      <td className="whitespace-nowrap text-muted-foreground">{formatDate(inv.issueDate)}</td>
+      <td className="whitespace-nowrap">
+        {overdue ? (
+          <span className="inline-flex items-center gap-1.5 font-medium text-danger">
+            <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+            {formatDate(inv.dueDate)}
+            <span className="rounded bg-danger-soft px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide">Overdue</span>
+          </span>
+        ) : (
+          <span className="text-muted-foreground">{formatDate(inv.dueDate)}</span>
+        )}
+      </td>
+      <td className="r whitespace-nowrap font-semibold">{formatMoney(inv.totalAmount, inv.currency)}</td>
+      <td><StatusBadge status={inv.status} /></td>
+      <td><RiskCell inv={inv} /></td>
+      <td>
+        <span className="relative inline-flex items-center text-muted-foreground" title={uploaded ? 'Uploaded document' : 'Entered manually'}>
+          {uploaded ? <FileText className="h-4 w-4" aria-hidden="true" /> : <PenLine className="h-4 w-4" aria-hidden="true" />}
+          <span className="sr-only">{uploaded ? 'Uploaded document' : 'Entered manually'}</span>
+        </span>
+      </td>
+    </tr>
   )
 }
 
@@ -170,8 +86,9 @@ export default function Invoices() {
   const [riskLevel, setRiskLevel] = useState('')
   const [search, setSearch] = useState('')
   const [modal, setModal] = useState<'upload' | 'new' | null>(null)
+  const debouncedSearch = useDebouncedValue(search, SEARCH_DEBOUNCE_MS)
 
-  const params = cleanParams({ status, riskLevel, search, page, size: 20 })
+  const params = buildInvoiceQuery({ status, riskLevel, search: debouncedSearch, page })
   const { data, isLoading, isError, error, isFetching, refetch } = usePolledQuery<PageResponse<Invoice>>({
     queryKey: ['invoices', 'list', params],
     queryFn: () => api.get('/invoices', { params }).then((r) => r.data),
@@ -182,9 +99,16 @@ export default function Invoices() {
       return waiting ? POLL.fast : false
     },
   })
+  const stats = usePolledQuery<InvoiceStats>({
+    queryKey: ['invoice-stats'],
+    queryFn: () => api.get('/invoices/stats').then((r) => r.data),
+    pollMs: POLL.normal,
+  })
 
   const rows = data?.content ?? []
-  const filterCls = 'border rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500'
+  const s = stats.data
+  const filtersActive = hasActiveFilters({ status, riskLevel, search })
+  const clearFilters = () => { setStatus(''); setRiskLevel(''); setSearch(''); setPage(0) }
 
   return (
     <PageShell
@@ -192,59 +116,61 @@ export default function Invoices() {
       subtitle="Upload, review and approve vendor invoices"
       actions={
         <>
-          <button onClick={() => refetch()} className="px-3 py-2 text-sm rounded-lg border bg-white hover:bg-gray-50">{isFetching ? 'Refreshing…' : 'Refresh'}</button>
-          <button onClick={() => setModal('new')} className="px-4 py-2 text-sm rounded-lg border bg-white hover:bg-gray-50">New invoice</button>
-          <button onClick={() => setModal('upload')} className="px-4 py-2 text-sm rounded-lg bg-blue-600 text-white hover:bg-blue-700">Upload invoice</button>
+          <Button variant="primary" icon={UploadCloud} onClick={() => setModal('upload')}>Upload invoice</Button>
+          <Button icon={FilePlus2} onClick={() => setModal('new')}>New invoice</Button>
         </>
       }
     >
-      <div className="flex gap-3 mb-4 flex-wrap">
-        <input aria-label="Search invoices" value={search} onChange={(e) => { setSearch(e.target.value); setPage(0) }} placeholder="Search invoice # or vendor…" className={`${filterCls} w-64`} />
-        <select aria-label="Filter by status" value={status} onChange={(e) => { setStatus(e.target.value); setPage(0) }} className={filterCls}>
-          <option value="">All statuses</option>
-          {['PENDING', 'APPROVED', 'REJECTED', 'PAID'].map((s) => <option key={s}>{s}</option>)}
-        </select>
-        <select aria-label="Filter by risk level" value={riskLevel} onChange={(e) => { setRiskLevel(e.target.value); setPage(0) }} className={filterCls}>
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <div className="relative w-full sm:w-72">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <Input aria-label="Search invoices" type="search" value={search} onChange={(e) => { setSearch(e.target.value); setPage(0) }} placeholder="Search invoice # or vendor…" className="pl-9" />
+        </div>
+        <Segmented
+          label="Filter by status"
+          value={status}
+          onChange={(v) => { setStatus(v); setPage(0) }}
+          options={[
+            { value: '', label: 'All', count: s?.total },
+            { value: 'PENDING', label: 'Pending', count: s?.pending },
+            { value: 'APPROVED', label: 'Approved', count: s?.approved },
+            { value: 'PAID', label: 'Paid', count: s?.paid },
+            { value: 'REJECTED', label: 'Rejected', count: s?.rejected },
+          ]}
+        />
+        <Select aria-label="Filter by risk level" value={riskLevel} onChange={(e) => { setRiskLevel(e.target.value); setPage(0) }} className="w-auto">
           <option value="">All risk levels</option>
-          {['LOW', 'MEDIUM', 'HIGH'].map((s) => <option key={s}>{s}</option>)}
-        </select>
+          {['LOW', 'MEDIUM', 'HIGH'].map((l) => <option key={l} value={l}>{l.charAt(0) + l.slice(1).toLowerCase()} risk</option>)}
+        </Select>
+        {filtersActive && <Button variant="ghost" size="sm" icon={X} onClick={clearFilters}>Clear filters</Button>}
+        <Button variant="ghost" size="sm" icon={RefreshCw} onClick={() => refetch()} className="ml-auto" aria-label="Refresh invoices">
+          {isFetching && !isLoading ? 'Refreshing…' : 'Refresh'}
+        </Button>
       </div>
 
-      <div className="bg-white rounded-xl border overflow-hidden">
-        {isLoading ? (
-          <div className="p-10 text-center"><Spinner /></div>
-        ) : isError ? (
+      <TableCard>
+        {isError ? (
           <div className="p-4"><ErrorNote>{errorDetail(error, 'Could not load invoices')}</ErrorNote></div>
-        ) : rows.length === 0 ? (
-          <EmptyState title="No invoices found" hint="Upload a document or create one manually." />
+        ) : !isLoading && rows.length === 0 ? (
+          filtersActive ? (
+            <EmptyState icon={Search} title="No invoices match these filters" hint="Try a different search term or clear the filters."
+              action={<Button icon={X} onClick={clearFilters}>Clear filters</Button>} />
+          ) : (
+            <EmptyState icon={FileText} title="No invoices found" hint="Upload a document and the AI will extract and review it, or create one manually."
+              action={<Button variant="primary" icon={UploadCloud} onClick={() => setModal('upload')}>Upload invoice</Button>} />
+          )
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-gray-50 text-xs text-gray-500 uppercase tracking-wide">
-                <tr>
-                  {['Invoice #', 'Vendor', 'Issued', 'Due', 'Total', 'Status', 'AI risk'].map((h) => (
-                    <th key={h} className={`px-4 py-3 font-medium ${h === 'Total' ? 'text-right' : 'text-left'}`}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {rows.map((inv) => (
-                  <tr key={inv.id} className="hover:bg-gray-50">
-                    <td className="px-4 py-3 font-medium"><Link to={`/invoices/${inv.id}`} className="text-blue-600 hover:underline">{inv.invoiceNumber}</Link></td>
-                    <td className="px-4 py-3 text-gray-700">{inv.vendorName}</td>
-                    <td className="px-4 py-3 text-gray-500">{formatDate(inv.issueDate)}</td>
-                    <td className="px-4 py-3 text-gray-500">{formatDate(inv.dueDate)}</td>
-                    <td className="px-4 py-3 text-right font-medium">{formatMoney(inv.totalAmount, inv.currency)}</td>
-                    <td className="px-4 py-3"><StatusBadge status={inv.status} /></td>
-                    <td className="px-4 py-3"><RiskBadge level={inv.riskLevel} score={inv.riskScore} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <table className="dt">
+            <thead>
+              <tr>{COLUMNS.map((h) => <th key={h} className={h === 'Amount' ? '!text-right' : undefined}>{h}</th>)}</tr>
+            </thead>
+            <tbody>
+              {isLoading ? <SkeletonRows cols={COLUMNS.length} rows={8} /> : rows.map((inv) => <InvoiceRow key={inv.id} inv={inv} />)}
+            </tbody>
+          </table>
         )}
-        {data && <Pagination page={data.page ?? page} totalPages={data.totalPages ?? 1} totalElements={data.totalElements} onPage={setPage} />}
-      </div>
+        {data && !isError && <Pagination page={data.page ?? page} totalPages={data.totalPages ?? 1} totalElements={data.totalElements} onPage={setPage} />}
+      </TableCard>
 
       {modal === 'upload' && <UploadModal onClose={() => setModal(null)} />}
       {modal === 'new' && <NewInvoiceModal onClose={() => setModal(null)} />}

@@ -14,14 +14,15 @@ POLICY = ("# AP-POLICY: Accounts Payable Policy\n\n## 3. Approval thresholds\nIn
 
 @pytest.fixture
 def qdrant(monkeypatch):
-    captured = {"points": []}
+    captured = {"points": [], "collections": []}
 
     class Fake:
         def upsert(self, collection, points):
             captured["points"] += points
+            captured["collections"].append(collection)
 
     monkeypatch.setattr(pipeline, "client", lambda: Fake())
-    monkeypatch.setattr(pipeline, "ensure_collection", lambda q, dim: None)
+    monkeypatch.setattr(pipeline, "ensure_collection", lambda q, dim, name=None: None)
     return captured
 
 
@@ -92,3 +93,70 @@ def test_search_bounds(auth):
     c = TestClient(app)
     assert c.post("/ai/rag/search", json={"query": "x", "top_k": 500}, headers=auth).status_code == 422
     assert c.post("/ai/rag/search", json={"query": "x" * 1001}, headers=auth).status_code == 422
+
+
+# ---------- offline fallback index (policy search must survive an embedding-model outage) ----------
+
+CHUNKS = [{"source": "AP-POLICY §3", "text": "Invoices above 10,000 need CFO approval."}]
+
+
+def test_model_providers_also_fill_the_offline_index_first(qdrant, monkeypatch):
+    monkeypatch.setattr(settings, "embedding_provider", "ollama")
+    monkeypatch.setattr(pipeline, "embed_documents", lambda texts: [[0.1, 0.2, 0.3] for _ in texts])
+    assert pipeline.ingest_chunks(CHUNKS, "policy:x.md")["chunks"] == 1
+    assert qdrant["collections"] == [pipeline.fallback_collection(), settings.qdrant_collection]
+
+
+def test_offline_index_is_filled_even_when_the_embedding_model_is_down(qdrant, monkeypatch):
+    monkeypatch.setattr(settings, "embedding_provider", "ollama")
+
+    def down(texts):
+        raise ConnectionError("ollama unreachable")
+
+    monkeypatch.setattr(pipeline, "embed_documents", down)
+    with pytest.raises(ConnectionError):
+        pipeline.ingest_chunks(CHUNKS, "policy:x.md")
+    assert qdrant["collections"] == [pipeline.fallback_collection()]
+
+
+def test_hash_provider_keeps_a_single_index(qdrant, monkeypatch):
+    monkeypatch.setattr(settings, "embedding_provider", "hash")
+    pipeline.ingest_chunks(CHUNKS, "policy:x.md")
+    assert qdrant["collections"] == [settings.qdrant_collection]
+
+
+def test_search_falls_back_to_the_offline_index_when_embeddings_fail(monkeypatch):
+    queried = []
+
+    class Point:
+        payload = {"text": "Invoices above 10,000 need CFO approval.", "source": "AP-POLICY §3"}
+        score = 0.9
+
+    class Fake:
+        def collection_exists(self, name):
+            return True
+
+        def query_points(self, collection, query, limit, with_payload):
+            queried.append((collection, len(query)))
+            return type("R", (), {"points": [Point()]})()
+
+    def down(text):
+        raise ConnectionError("ollama unreachable")
+
+    monkeypatch.setattr(settings, "embedding_provider", "ollama")
+    monkeypatch.setattr(pipeline, "client", lambda: Fake())
+    monkeypatch.setattr(pipeline, "embed_query", down)
+    hits = pipeline.search("approval threshold")
+    assert hits[0]["source"] == "AP-POLICY §3"
+    assert queried == [(pipeline.fallback_collection(), 256)]   # hash dimension, not the model's
+
+
+def test_search_with_the_hash_provider_does_not_swallow_errors(monkeypatch):
+    class Fake:
+        def collection_exists(self, name):
+            raise RuntimeError("qdrant down")
+
+    monkeypatch.setattr(settings, "embedding_provider", "hash")
+    monkeypatch.setattr(pipeline, "client", lambda: Fake())
+    with pytest.raises(RuntimeError):
+        pipeline.search("anything")

@@ -327,7 +327,7 @@ Every Kafka message (key = entity id) has the same shape, so consumers like Audi
 - **Loop safety.** `invoice.status_changed(PAID)` is itself an event, but payment-service ignores everything except `APPROVED`, so the chain terminates.
 
 ### 7.4 What is deliberately *not* here
-- **Transactional outbox.** "After commit" still has a tiny window: commit succeeds, process dies before publishing → event lost. An outbox table written in the same transaction + a relay closes it. Skipped for simplicity; it is the first thing to add for production.
+- **Change-data-capture for the outbox.** The outbox itself is implemented (invoice, payment, vendor services: `outbox_events` written in the business transaction, `OutboxRelay` polls and publishes at-least-once; see `scripts/outbox_drill.py`). Polling adds up to ~1 s latency; Debezium/CDC would remove it but needs Kafka Connect. The ai-service producer is not covered (it re-publishes on redelivery).
 - **Dead-letter topics / retry backoff.** A poison message is logged, not quarantined.
 - **Schema registry / event versioning.** Envelope is unversioned.
 - **Ordering guarantees across topics.** Only per-key order within a topic.
@@ -575,7 +575,7 @@ sequenceDiagram
 | Gateway | 8080 | local JVM |
 | auth / vendor / invoice / payment / audit / notification | 8081–8086 | local JVMs (`scripts/run-services.sh`) |
 | ai-service | 8010 | Docker |
-| mcp-server | 8020 | Docker |
+| mcp-server | 8021 (container 8020) | Docker |
 | Postgres / Redis / Kafka / MinIO / Qdrant / Kafka UI | 5432 / 6381 / 29092 / 9010 (+9011) / 6333 / 8090 | Docker |
 
 Host ports were chosen to avoid clashing with other common local projects (Redis 6381 instead of 6379, MinIO 9010 instead of 9000, AI 8010 instead of 8000, Kafka host listener 29092 only).
@@ -616,7 +616,7 @@ Host ports were chosen to avoid clashing with other common local projects (Redis
 ## 14. Limitations and production-hardening checklist
 
 **Correctness / reliability**
-- [ ] Transactional **outbox** for guaranteed event publication
+- [x] Transactional **outbox** for guaranteed event publication (invoice, payment, vendor)
 - [ ] Retry with backoff + **dead-letter topics**; poison-message handling
 - [ ] Event **versioning** / schema registry
 - [ ] **Saga/compensation** thinking for partial failures (e.g. payment succeeded, invoice update lost)
@@ -662,7 +662,7 @@ Host ports were chosen to avoid clashing with other common local projects (Redis
 5. **Add a consumer:** a service/listener that posts high-risk invoices somewhere new. Notice that no existing service changes.
 6. **Add an MCP tool** (e.g. `currency_convert`) and let the reporting agent use it.
 7. **Plug in a real model:** install Ollama, pull `llama3.2` and `nomic-embed-text`, set `LLM_PROVIDER=ollama` and `EMBEDDING_PROVIDER=ollama`. Compare answers; confirm the *facts* did not change.
-8. **Implement the outbox** in invoice-service and kill the process between commit and publish to prove it works.
+8. ~~Implement the outbox~~ Done; run `make outbox-drill` to watch it survive a Kafka outage.
 
 ### Glossary
 - **Choreography** — services react to each other's events; no central conductor.
@@ -689,3 +689,15 @@ This plain-text document predates an independent code review whose findings were
 - **AI:** bound SQL parameters, bounded/streamed results, fenced prompts, allow-listed email recipients, upload size/magic-byte limits, circuit breaker and long-lived MCP session.
 - **Secrets:** generated into an untracked `.env` by `scripts/bootstrap-env.sh`; nothing has a default in code or YAML.
 - **Quality:** 632 unit tests, a 25-check end-to-end script, CI workflow, pinned images and lockfiles, non-root Python images.
+
+### Addendum — real open-source model (2026-10-25)
+
+The default language model is no longer the rule-only "mock": the AI service runs **Qwen3.5 4B** (chat) and **nomic-embed-text** (embeddings) through **Ollama** installed natively on the host (`make llm`). Sections 7.2 and 7.5 and ADR D4 above are superseded by HLD.html. Key points: facts still come from rules and SQL, the model only routes and phrases; routing is the union of keyword rules and the model (100% vs 87% accuracy on 23 labelled questions); a circuit breaker, concurrency cap and an offline hash index keep chat, reviews and policy search working if Ollama stops; the mock provider remains as the fallback (`make llm-off`). Measured on an Apple M5 / 16 GB: ~35 tokens/s, ~6 GB RAM while loaded. The MCP server's host port is now 8021 (container 8020).
+
+### Addendum — UI redesign (2026-10-25)
+
+The frontend now has a design system (tokens, light and dark mode, shared primitives, SVG charts), a dark sidebar shell and redesigned pages; see section 5.10 of HLD.html. invoice-service gained `GET /invoices/stats/trend?months=6` and `riskCounts` on `GET /invoices/stats` for the dashboard charts. All pages pass axe-core in light, dark and phone width. Tests: 195 Java, 264 AI, 184 MCP, 102 frontend.
+
+### Addendum — when agents and tools run (2026-11-18)
+
+Agents are started only by the Kafka `invoice.created` event (fraud then compliance) or by the supervisor's plan for a chat question (up to three agents). Each agent's MCP tool calls are fixed in its code; the model never picks tools. `calculate` is used only by the reporting agent, `send_email` only by the supervisor on an explicit request, and `extract_invoice_document` by no built-in agent. The audit agent now answers "could not find invoice N" for a named invoice that does not exist. See section 7.7 of HLD.html and `docs/INTERVIEW-BRIEF.md`.

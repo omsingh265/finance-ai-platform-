@@ -2,24 +2,19 @@ package com.financeai.payment.infrastructure.messaging;
 
 import com.financeai.payment.domain.Payment;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
-/** Publishes payment.completed / payment.failed envelopes (CONTRACTS §3) after commit. */
-@Slf4j
+/** Publishes payment.completed / payment.failed envelopes (CONTRACTS §3) through the transactional outbox. */
 @Component
 @RequiredArgsConstructor
 public class PaymentEventPublisher {
 
-    private final KafkaTemplate<String, Object> kafkaTemplate;
+    private final OutboxStore outbox;
 
     /** @param actor "payment-service" for automatic processing, caller email for a manual retry */
     public void publish(Payment p, String actor) {
@@ -50,28 +45,7 @@ public class PaymentEventPublisher {
         envelope.put("entityId", String.valueOf(p.getId()));
         envelope.put("data", data);
 
-        String key = String.valueOf(p.getId());
-        // After commit the payment is already saved, so a broker outage is logged, never thrown to the caller.
-        Runnable send = () -> {
-            try {
-                kafkaTemplate.send(topic, key, envelope).whenComplete((r, ex) -> {
-                    if (ex != null) log.error("Failed to publish {} for payment {}", topic, key, ex);
-                    else log.info("Published {} for payment {}", topic, key);
-                });
-            } catch (Exception e) {
-                log.error("Could not hand {} for payment {} to Kafka (event lost)", topic, key, e);
-            }
-        };
-
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    send.run();
-                }
-            });
-        } else {
-            send.run();
-        }
+        // Same transaction as the payment row: both commit or neither does. OutboxRelay delivers it to Kafka.
+        outbox.add(topic, String.valueOf(p.getId()), envelope);
     }
 }

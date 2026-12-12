@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.InputStream;
+import java.util.List;
 
 @RestController
 @RequestMapping("/invoices")
@@ -43,6 +44,11 @@ public class InvoiceController {
     @GetMapping("/stats")
     public InvoiceStats stats() {
         return invoiceService.stats();
+    }
+
+    @GetMapping("/stats/trend")
+    public List<InvoiceTrendPoint> trend(@RequestParam(defaultValue = "6") int months) {
+        return invoiceService.trend(months);
     }
 
     @GetMapping("/{id}")

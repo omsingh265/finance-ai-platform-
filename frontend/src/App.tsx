@@ -1,8 +1,9 @@
-import { lazy, Suspense, useEffect } from 'react'
-import { Routes, Route, Navigate, Outlet } from 'react-router-dom'
+import { lazy, useEffect } from 'react'
+import { Routes, Route, Navigate } from 'react-router-dom'
 import { useAuthStore } from './store/authStore'
 import { bootstrapSession } from './lib/session'
-import NavBar from './components/NavBar'
+import AppShell from './components/layout/AppShell'
+import { useThemeSync } from './lib/theme'
 import Login from './pages/Login'
 import { Spinner } from './components/ui'
 
@@ -28,17 +29,11 @@ function ProtectedLayout() {
 
   if (!bootstrapped) return <FullPageSpinner />
   if (!token) return <Navigate to="/login" replace />
-  return (
-    <>
-      <NavBar />
-      <Suspense fallback={<FullPageSpinner />}>
-        <Outlet />
-      </Suspense>
-    </>
-  )
+  return <AppShell />
 }
 
 export default function App() {
+  useThemeSync()
   return (
     <Routes>
       <Route path="/login" element={<Login />} />

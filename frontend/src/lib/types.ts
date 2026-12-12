@@ -71,6 +71,23 @@ export interface InvoiceStats {
   paidAmount: number
   pendingAmount: number
   highRisk: number
+  approvedStaleCount?: number
+  riskCounts?: RiskCounts
+}
+
+export interface RiskCounts {
+  LOW: number
+  MEDIUM: number
+  HIGH: number
+  UNSCORED: number
+}
+
+/** One calendar month of invoices by issue date (REJECTED excluded). `month` is yyyy-MM. */
+export interface InvoiceTrendPoint {
+  month: string
+  count: number
+  totalAmount: number
+  paidAmount: number
 }
 
 export interface Payment {

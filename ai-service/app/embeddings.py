@@ -39,35 +39,73 @@ def _hash_embed(text: str) -> list[float]:
     return [v / norm for v in vec]
 
 
-def _ollama_embed(text: str) -> list[float]:
+BATCH = 32
+
+
+def _doc_prefix(kind: str) -> str:
+    """nomic-embed-text was trained with task prefixes; using them clearly improves retrieval."""
+    if settings.embedding_provider == "ollama" and settings.ollama_embed_model.startswith("nomic-embed"):
+        return "search_document: " if kind == "document" else "search_query: "
+    return ""
+
+
+def _ollama_embed_batch(texts: list[str]) -> list[list[float]]:
     r = httpx.post(
-        f"{settings.ollama_base_url}/api/embeddings",
-        json={"model": settings.ollama_embed_model, "prompt": text},
-        timeout=60,
+        f"{settings.ollama_base_url}/api/embed",
+        json={"model": settings.ollama_embed_model, "input": texts, "keep_alive": settings.ollama_keep_alive},
+        timeout=120,
     )
     r.raise_for_status()
-    return r.json()["embedding"]
+    vectors = r.json()["embeddings"]
+    if len(vectors) != len(texts):
+        raise RuntimeError("embedding service returned a different number of vectors than texts")
+    return vectors
 
 
-def _openai_embed(text: str) -> list[float]:
+def _openai_embed_batch(texts: list[str]) -> list[list[float]]:
     r = httpx.post(
         "https://api.openai.com/v1/embeddings",
-        json={"model": settings.openai_embed_model, "input": text},
+        json={"model": settings.openai_embed_model, "input": texts},
         headers={"Authorization": f"Bearer {settings.openai_api_key}"},
         timeout=60,
     )
     r.raise_for_status()
-    return r.json()["data"][0]["embedding"]
+    return [d["embedding"] for d in sorted(r.json()["data"], key=lambda d: d["index"])]
 
 
-def embed(text: str) -> list[float]:
+def _embed_many(texts: list[str], kind: str) -> list[list[float]]:
     """Raises on provider errors (callers decide how to report them)."""
     provider = settings.embedding_provider
     if provider == "ollama":
-        return _ollama_embed(text)
+        prefix = _doc_prefix(kind)
+        out: list[list[float]] = []
+        for i in range(0, len(texts), BATCH):
+            out += _ollama_embed_batch([prefix + t for t in texts[i:i + BATCH]])
+        return out
     if provider == "openai" and settings.openai_api_key:
-        return _openai_embed(text)
+        out = []
+        for i in range(0, len(texts), 64):
+            out += _openai_embed_batch(texts[i:i + 64])
+        return out
+    return [_hash_embed(t) for t in texts]
+
+
+def offline_embed(text: str) -> list[float]:
+    """Dependency-free embedding used for the always-available fallback index."""
     return _hash_embed(text)
+
+
+def embed_documents(texts: list[str]) -> list[list[float]]:
+    return _embed_many(texts, "document")
+
+
+def embed_query(text: str) -> list[float]:
+    return _embed_many([text], "query")[0]
+
+
+def embed(text: str) -> list[float]:
+    """Single text, treated as a query."""
+    return embed_query(text)
 
 
 def embedding_label() -> str:

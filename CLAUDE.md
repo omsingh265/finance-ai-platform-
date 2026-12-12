@@ -1,12 +1,12 @@
 # Finance AI Platform
 
-Event-driven accounts-payable automation demo: invoice upload → AI extraction → AI fraud/compliance review → approval → payment → audit → notifications. **Status: complete, working local demo.** Design + learning guide: `docs/HLD.md`. Quick start: `README.md`.
+Event-driven accounts-payable automation demo: invoice upload → AI extraction → AI fraud/compliance review → approval → payment → audit → notifications. **Status: complete, working local demo.** Design + learning guide: `docs/HLD.html` (text twin `docs/HLD.md`); complete end-to-end walkthrough for interviews: `docs/INTERVIEW-GUIDE.md` (build the HTML page with `python3 scripts/build_guide_page.py`). Quick start: `README.md`.
 
 ## Scope constraint (important)
 
 This is a **local/learning project only** — nothing is deployed, and no ongoing cost should be incurred.
 - No cloud deployment. If Kubernetes work ever happens, target local tools (kind/minikube). `infra/k8s/` is intentionally empty.
-- No paid LLM API by default. `LLM_PROVIDER=mock` (deterministic, offline) and `EMBEDDING_PROVIDER=hash` are the defaults; Ollama is the free local upgrade; OpenAI is opt-in only (`OPENAI_API_KEY`).
+- No paid LLM API by default. The AI service uses the free open-source **Ollama** runtime on the host: chat `qwen3.5:4b`, embeddings `nomic-embed-text` (`make llm` sets it up and writes `.env`). `LLM_PROVIDER=mock`/`EMBEDDING_PROVIDER=hash` is the offline rule-engine fallback (`make llm-off`); OpenAI is opt-in only (`OPENAI_API_KEY`). Facts (scores, numbers) always come from rules/SQL, the model only routes and phrases; if Ollama is down the service falls back to templates and an offline `finance-docs-hash` index.
 - Datastores run locally via Docker Compose.
 
 ## Architecture
@@ -14,17 +14,17 @@ This is a **local/learning project only** — nothing is deployed, and no ongoin
 React → API Gateway (JWT) → Auth · Vendor · Invoice · Payment · Audit · Notification · AI services, connected by Kafka. Schema-per-service in one Postgres.
 AI service = LangGraph supervisor → Invoice/Fraud/Compliance/Audit/Reporting/Reconciliation agents → **MCP server** tools (sql_query, extract_invoice_document, rag_search, send_email, calculate, erp_lookup[mock]). Agents get data ONLY through MCP tools. Facts (risk scores, flags, numbers) come from rules/SQL; the LLM only phrases text.
 
-Kafka envelope for all events: `{eventId,eventType,occurredAt,actor,entityType,entityId,data}`. Topics: `vendor.*`, `invoice.created`, `invoice.analyzed` (from ai-service), `invoice.status_changed`, `payment.completed|failed`. Consumers must be idempotent; publish after DB commit.
+Kafka envelope for all events: `{eventId,eventType,occurredAt,actor,entityType,entityId,data}`. Topics: `vendor.*`, `invoice.created`, `invoice.analyzed` (from ai-service), `invoice.status_changed`, `payment.completed|failed`. Consumers must be idempotent. invoice/payment/vendor-service publish through a **transactional outbox** (`outbox_events` table written in the business transaction, `OutboxRelay` sends to Kafka at-least-once); the ai-service producer relies on manual offset commits instead.
 
 ## Repo layout
 - `services/` — Java 21 / Spring Boot 3.3 Maven multi-module: `api-gateway auth-service vendor-service invoice-service payment-service audit-service notification-service` (vendor-service is the reference layout)
 - `ai-service/` — FastAPI + LangGraph: `app/{agents,rag,extractors,routers,llm.py,embeddings.py,mcp_client.py,analysis.py,kafka_consumer.py}`, `policies/*.md` (RAG corpus), `tests/`
 - `mcp-server/` — FastMCP tool server (`app/tools/*`), `tests/`
-- `frontend/` — React 18 + Vite + TS + Tailwind + react-query + zustand
+- `frontend/` — React 18 + Vite + TS + Tailwind + react-query + zustand. Design system: tokens in `src/index.css` (light/dark via `.dark`), primitives in `src/components/ui/`, zero-dependency SVG charts in `src/components/charts/`, app shell (dark sidebar, header, theme toggle, notification bell) in `src/components/layout/`. Never hard-code palette classes (`bg-white`, `text-gray-*`): use tokens so dark mode works. Visual QA: `cd frontend && node scripts/shots.mjs` (Playwright screenshots in light/dark/mobile + axe-core; needs the stack running).
 - `infra/docker-compose.yml`, `scripts/` (run-services.sh, seed_demo.py, smoke_e2e.py), `samples/invoices/`, `docs/HLD.md`
 
 ## Ports (host) — deliberately offset to avoid other local projects
-frontend 3000 · gateway 8080 · auth 8081 · vendor 8082 · invoice 8083 · payment 8084 · audit 8085 · notification 8086 · ai-service **8010** · mcp-server 8020 · Postgres 5432 · Redis **6381** · Kafka host **29092** · MinIO **9010**/9011 · Qdrant 6333 · Kafka UI 8090.
+frontend 3000 · gateway 8080 · auth 8081 · vendor 8082 · invoice 8083 · payment 8084 · audit 8085 · notification 8086 · ai-service **8010** · mcp-server **8021** (container 8020) · Postgres 5432 · Redis **6381** · Kafka host **29092** · MinIO **9010**/9011 · Qdrant 6333 · Kafka UI 8090.
 **Other projects' containers on this machine use 6379/9000/9092/8000/5434 — never stop or modify non-`fap-*` containers.**
 
 ## Commands
@@ -32,8 +32,10 @@ frontend 3000 · gateway 8080 · auth 8081 · vendor 8082 · invoice 8083 · pay
 make demo          # build + docker stack + java services + seed
 make frontend      # vite dev server
 make smoke         # 25-check end-to-end test via the gateway (python3 scripts/smoke_e2e.py)
+make outbox-drill  # stops fap-kafka, works through the gateway, restarts it, checks no event was lost
 make bootstrap     # generate .env secrets + apply least-privilege DB roles (make demo runs it)
-make test          # Java + ai-service + mcp-server + frontend tests (632 tests; Docker for Python)
+make test          # Java + ai-service + mcp-server + frontend tests (730+ tests; Docker for Python)
+make llm / llm-off / llm-eval   # Ollama open-source model on/off, routing accuracy eval
 make build / up / down / services / services-stop / seed / health / logs
 ```
 Java requires JDK 21 (the Makefile and `scripts/run-services.sh` set JAVA_HOME; a bare `mvn` here may pick Java 26 and break Mockito tests). Java service logs: `.run/logs/*.log`.
@@ -49,4 +51,4 @@ Login: `ADMIN_EMAIL` / `ADMIN_PASSWORD` from the untracked `.env` (generated by 
 Secrets only from `.env`. All ports loopback. Gateway strips client `X-User-*`/`X-Internal-Token`, verifies `typ=access` JWTs, rate-limits, then adds `X-Internal-Token`; services (and ai/mcp) honour identity only with that token. Runtime DB roles `svc_*` (audit: insert/select only), Flyway as `fap`, AI SQL tool as `mcp_ro` (no `auth` schema). Kafka auto-create OFF; consumers retry then dead-letter to `<topic>.DLT`; invoices/payments use `@Version`. Refresh tokens rotate (single use, reuse revokes all).
 
 ## Known limitations (see docs/HLD.html §13)
-No transactional outbox; shared internal token instead of mTLS; single Kafka/Postgres; no metrics/tracing; ERP/bank/email are simulated; image OCR needs Tesseract (in the ai-service image); hash embeddings give rough semantic recall; frontend browser rendering was build/proxy-verified but not visually checked.
+Outbox covers the Java producers only (ai-service re-publishes on redelivery); shared internal token instead of mTLS; single Kafka/Postgres; no metrics/tracing; ERP/bank/email are simulated; image OCR needs Tesseract (in the ai-service image); hash embeddings give rough semantic recall; frontend browser rendering was build/proxy-verified but not visually checked.

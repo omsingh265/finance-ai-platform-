@@ -11,7 +11,7 @@ from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, PointStruct, VectorParams
 
 from app.config import settings
-from app.embeddings import embed
+from app.embeddings import embed_documents, embed_query, offline_embed
 from app.llm import complete
 from app.llm_safety import DATA_NOTICE, fence
 from app.uploads import safe_filename
@@ -89,8 +89,13 @@ def _read_text(contents: bytes, kind: str) -> str:
 
 # ---------- collection + ingestion ----------
 
-def ensure_collection(qdrant: QdrantClient, dim: int) -> None:
-    name = settings.qdrant_collection
+def fallback_collection() -> str:
+    """Second, always-offline index (hash embeddings) so policy search still works when the embedding model is down."""
+    return f"{settings.qdrant_collection}-hash"
+
+
+def ensure_collection(qdrant: QdrantClient, dim: int, name: str | None = None) -> None:
+    name = name or settings.qdrant_collection
     if qdrant.collection_exists(name):
         vectors = qdrant.get_collection(name).config.params.vectors
         existing = getattr(vectors, "size", None)
@@ -107,20 +112,28 @@ def ingest_chunks(chunks: list[dict], file_label: str, id_prefix: str = "") -> d
     `file_label` is stored in the payload (`policy:<file>` for built-in policies, `upload:<hash>:<file>` for uploads)."""
     if not chunks:
         return {"chunks": 0, "collection": settings.qdrant_collection}
-    vectors = [embed(c["text"]) for c in chunks]
     qdrant = client()
-    ensure_collection(qdrant, len(vectors[0]))
-    points = [
-        PointStruct(
-            id=str(uuid.uuid5(_NAMESPACE, f"{id_prefix}{c['source']}:{i}")),
-            vector=v,
-            payload={"text": c["text"], "source": c["source"], "file": file_label},
-        )
-        for i, (c, v) in enumerate(zip(chunks, vectors))
-    ]
-    qdrant.upsert(settings.qdrant_collection, points=points)
-    log.info("Ingested %d chunks from %s", len(points), file_label)
-    return {"chunks": len(points), "collection": settings.qdrant_collection}
+
+    def upsert(collection: str, vectors: list[list[float]]) -> int:
+        ensure_collection(qdrant, len(vectors[0]), collection)
+        points = [
+            PointStruct(
+                id=str(uuid.uuid5(_NAMESPACE, f"{id_prefix}{c['source']}:{i}")),
+                vector=v,
+                payload={"text": c["text"], "source": c["source"], "file": file_label},
+            )
+            for i, (c, v) in enumerate(zip(chunks, vectors))
+        ]
+        qdrant.upsert(collection, points=points)
+        return len(points)
+
+    texts = [c["text"] for c in chunks]
+    if settings.embedding_provider != "hash":
+        # Offline index first: it must exist even if the embedding model is unreachable right now.
+        upsert(fallback_collection(), [offline_embed(t) for t in texts])
+    count = upsert(settings.qdrant_collection, embed_documents(texts))
+    log.info("Ingested %d chunks from %s", count, file_label)
+    return {"chunks": count, "collection": settings.qdrant_collection}
 
 
 def ingest_document(contents: bytes, filename: str, kind: str = "text") -> dict:
@@ -147,17 +160,25 @@ def ingest_policies() -> int:
 
 # ---------- retrieval ----------
 
-def search(query: str, top_k: int = 4) -> list[dict]:
-    qdrant = client()
-    if not qdrant.collection_exists(settings.qdrant_collection):
+def _query(qdrant: QdrantClient, collection: str, vector: list[float], top_k: int) -> list[dict]:
+    if not qdrant.collection_exists(collection):
         return []
-    res = qdrant.query_points(
-        settings.qdrant_collection, query=embed(query), limit=top_k, with_payload=True
-    )
+    res = qdrant.query_points(collection, query=vector, limit=top_k, with_payload=True)
     return [
         {"text": p.payload["text"], "source": p.payload["source"], "score": round(p.score, 4)}
         for p in res.points
     ]
+
+
+def search(query: str, top_k: int = 4) -> list[dict]:
+    qdrant = client()
+    try:
+        return _query(qdrant, settings.qdrant_collection, embed_query(query), top_k)
+    except Exception as exc:
+        if settings.embedding_provider == "hash":
+            raise
+        log.warning("Embedding provider failed (%s); searching the offline index instead", type(exc).__name__)
+        return _query(qdrant, fallback_collection(), offline_embed(query), top_k)
 
 
 def extractive_answer(hits: list[dict]) -> str:
@@ -177,6 +198,7 @@ async def query_documents(query: str, top_k: int = 4) -> dict:
             "You answer finance policy questions using ONLY the provided context. "
             "Be concise and cite sources in square brackets. " + DATA_NOTICE,
             fence({"context": context, "question": query}),
+            max_tokens=300,
         )
     return {
         "answer": answer or extractive_answer(hits),

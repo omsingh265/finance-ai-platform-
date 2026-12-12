@@ -55,3 +55,12 @@ docker run --rm fap-ai-service-test
 ```
 
 Dependencies are pinned in `requirements.txt` (lockfile); `pyproject.toml` keeps the loose constraints and metadata.
+
+
+## Model setup (current default)
+`make llm` (repo root) installs Ollama and pulls `qwen3.5:4b` + `nomic-embed-text`, then sets `LLM_PROVIDER=ollama`, `EMBEDDING_PROVIDER=ollama` in `.env`.
+- Qwen3.5 on Ollama's MLX runner does not support structured output (`format`), so routing asks for JSON in the prompt and parses defensively; the client detects the HTTP 501 once and stops sending `format`.
+- `think: false` is sent so the model does not spend tokens on hidden reasoning; `<think>` blocks are stripped if any appear.
+- A circuit breaker (3 failures, 60 s) and a concurrency cap of 2 protect the single local GPU; if the model is unreachable every caller falls back to deterministic templates.
+- Policy search keeps a second always-offline hash index (`finance-docs-hash`) used automatically when embeddings fail.
+- `make llm-eval` compares routing accuracy: keywords alone vs model + keywords.

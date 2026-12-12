@@ -151,7 +151,7 @@ services:
       dockerfile: Dockerfile
     container_name: fap-mcp-server
     ports:
-      - "127.0.0.1:8020:8020"
+      - "127.0.0.1:8021:8020"   # host 8021: 8020 is used by other local projects (containers use mcp-server:8020)
     environment:
       PORT: 8020
       # read-only role: SELECT on invoice/payment/vendor/audit, no access to the auth schema
@@ -190,7 +190,7 @@ services:
       LLM_PROVIDER: ${LLM_PROVIDER:-mock}
       EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-hash}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3.5:4b}
       OLLAMA_EMBED_MODEL: ${OLLAMA_EMBED_MODEL:-nomic-embed-text}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:?run scripts/bootstrap-env.sh}

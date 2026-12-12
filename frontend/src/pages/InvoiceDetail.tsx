@@ -1,164 +1,45 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
+import { AlertTriangle, ArrowLeft, Banknote, CheckCircle2, ChevronDown, Eye, FileSearch, FileText, MessageSquare, PenLine, Receipt, XCircle } from 'lucide-react'
 import api from '../lib/axios'
 import { useAuthStore } from '../store/authStore'
 import { useCan } from '../lib/permissions'
 import { POLL, usePolledQuery } from '../lib/polling'
 import { formatDate, formatDateTime, formatMoney } from '../lib/format'
-import { errorDetail, errorStatus, type AuditLog, type Invoice, type PageResponse, type Payment, type RiskFlag } from '../lib/types'
-import { RISK_STYLES } from '../lib/styles'
+import { errorDetail, errorStatus, type Invoice, type Payment } from '../lib/types'
+import { cn } from '../lib/utils'
 import AiChat from '../components/AiChat'
-import { EmptyState, ErrorNote, Modal, PageShell, RiskBadge, Spinner, StatusBadge } from '../components/ui'
+import {
+  Avatar, Button, Card, CardHeader, EmptyState, ErrorNote, PageShell, Skeleton, StatusBadge,
+} from '../components/ui'
+import ActionModal from './invoices/ActionModal'
+import AuditTimeline from './invoices/AuditTimeline'
+import RiskPanel from './invoices/RiskPanel'
+import Stepper from './invoices/Stepper'
+import { isOverdue } from './invoices/logic'
 
 const TWO_MIN = 2 * 60 * 1000
 const DOC_URL_TTL_MS = 10 * 60 * 1000 // keep the blob URL alive well beyond the time a tab needs to load it
 const CFO_LIMIT = 10000
 
-const SEVERITY_STYLES: Record<string, string> = {
-  HIGH: 'border-red-200 bg-red-50 text-red-800',
-  MEDIUM: 'border-yellow-200 bg-yellow-50 text-yellow-800',
-  LOW: 'border-gray-200 bg-gray-50 text-gray-700',
-}
-
-function ScoreGauge({ score, level }: { score: number; level: string | null }) {
-  const pct = Math.max(0, Math.min(100, score))
-  const color = level === 'HIGH' ? '#dc2626' : level === 'MEDIUM' ? '#ca8a04' : '#16a34a'
-  const r = 34
-  const c = 2 * Math.PI * r
+function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <svg width="88" height="88" viewBox="0 0 88 88" role="img" aria-label={`Risk score ${pct} of 100`}>
-      <circle cx="44" cy="44" r={r} fill="none" stroke="#e5e7eb" strokeWidth="9" />
-      <circle cx="44" cy="44" r={r} fill="none" stroke={color} strokeWidth="9" strokeLinecap="round"
-        strokeDasharray={`${(pct / 100) * c} ${c}`} transform="rotate(-90 44 44)" />
-      <text x="44" y="49" textAnchor="middle" fontSize="20" fontWeight="700" fill="#111827">{pct}</text>
-    </svg>
-  )
-}
-
-function FlagList({ title, items }: { title: string; items: RiskFlag[] }) {
-  return (
-    <div>
-      <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">{title}</p>
-      <ul className="space-y-1.5">
-        {items.map((f, i) => (
-          <li key={`${f.code}-${i}`} className={`border rounded-lg px-3 py-2 text-sm ${SEVERITY_STYLES[f.severity] ?? SEVERITY_STYLES.LOW}`}>
-            <span className="font-mono text-xs font-semibold mr-2">{f.code}</span>
-            <span className="text-xs uppercase opacity-70 mr-2">{f.severity}</span>
-            {f.message}
-          </li>
-        ))}
-      </ul>
+    <div className="min-w-0">
+      <dt className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</dt>
+      <dd className="mt-1 text-sm font-semibold text-foreground">{children}</dd>
     </div>
   )
 }
 
-function RiskPanel({ inv, refetch, fetching }: { inv: Invoice; refetch: () => void; fetching: boolean }) {
-  const flags = inv.riskFlags ?? []
-  const issues = inv.complianceIssues ?? []
-  const fresh = Date.now() - new Date(inv.createdAt).getTime() < TWO_MIN
+function Confidence({ value }: { value: number }) {
+  const pct = Math.round(value * 100)
   return (
-    <div className="bg-white rounded-xl border p-5">
-      <div className="flex items-center justify-between mb-4">
-        <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide">AI Risk Review</h2>
-        <button onClick={refetch} className="text-xs text-blue-600 hover:underline">{fetching ? 'Refreshing…' : 'Refresh'}</button>
+    <div className="flex items-center gap-2">
+      <div role="progressbar" aria-label="Extraction confidence" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} className="h-1.5 w-20 overflow-hidden rounded-full bg-muted">
+        <div className={cn('h-full rounded-full', pct >= 80 ? 'bg-success' : pct >= 50 ? 'bg-warning' : 'bg-danger')} style={{ width: `${pct}%` }} />
       </div>
-      {inv.riskLevel == null || inv.riskScore == null ? (
-        <div className="flex items-center gap-3 text-sm text-gray-500">
-          {fresh && <Spinner />}
-          <span>{fresh ? 'Analysis pending… the AI agents are reviewing this invoice.' : 'No AI analysis yet. The AI service may be offline; use Refresh to check again.'}</span>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          <div className="flex items-center gap-4">
-            <ScoreGauge score={inv.riskScore} level={inv.riskLevel} />
-            <div>
-              <span className={`text-sm font-semibold px-2.5 py-1 rounded-full ${RISK_STYLES[inv.riskLevel] ?? ''}`}>{inv.riskLevel} RISK</span>
-              <p className="text-xs text-gray-400 mt-2">
-                Compliance:{' '}
-                {inv.complianceOk == null ? 'n/a' : inv.complianceOk
-                  ? <span className="text-green-600 font-medium">passed</span>
-                  : <span className="text-red-600 font-medium">issues found</span>}
-              </p>
-            </div>
-          </div>
-          {inv.aiSummary && <p className="text-sm text-gray-700 whitespace-pre-wrap bg-gray-50 rounded-lg p-3">{inv.aiSummary}</p>}
-          {flags.length > 0 ? <FlagList title="Risk flags" items={flags} /> : <p className="text-sm text-gray-400">No risk flags raised.</p>}
-          {issues.length > 0 && <FlagList title="Compliance issues" items={issues} />}
-        </div>
-      )}
-    </div>
-  )
-}
-
-function ActionModal({ kind, inv, onClose }: { kind: 'approve' | 'reject'; inv: Invoice; onClose: () => void }) {
-  const qc = useQueryClient()
-  const [reason, setReason] = useState('')
-  const mutation = useMutation({
-    mutationFn: () => api.post(`/invoices/${inv.id}/${kind}`, kind === 'reject' ? { reason } : undefined),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['invoices'] })
-      qc.invalidateQueries({ queryKey: ['invoice', inv.id] })
-      qc.invalidateQueries({ queryKey: ['invoice-stats'] })
-      qc.invalidateQueries({ queryKey: ['audit'] })
-      qc.invalidateQueries({ queryKey: ['payments'] })
-      qc.invalidateQueries({ queryKey: ['notifications'] })
-      onClose()
-    },
-  })
-  return (
-    <Modal title={kind === 'approve' ? 'Approve invoice' : 'Reject invoice'} onClose={onClose}>
-      <p className="text-sm text-gray-600 mb-3">
-        {kind === 'approve'
-          ? `Approve ${inv.invoiceNumber} for ${formatMoney(inv.totalAmount, inv.currency)}? This triggers payment processing.`
-          : `Reject ${inv.invoiceNumber}? Please provide a reason.`}
-      </p>
-      {kind === 'reject' && (
-        <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3} placeholder="Reason for rejection"
-          className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
-      )}
-      {mutation.isError && <div className="mt-3"><ErrorNote>{errorDetail(mutation.error, `Could not ${kind} invoice`)}</ErrorNote></div>}
-      <div className="flex gap-3 mt-5 justify-end">
-        <button onClick={onClose} className="px-4 py-2 text-sm rounded-lg border hover:bg-gray-50">Cancel</button>
-        <button onClick={() => mutation.mutate()} disabled={mutation.isPending || (kind === 'reject' && !reason.trim())}
-          className={`px-4 py-2 text-sm rounded-lg text-white disabled:opacity-50 ${kind === 'approve' ? 'bg-green-600 hover:bg-green-700' : 'bg-red-600 hover:bg-red-700'}`}>
-          {mutation.isPending ? 'Working…' : kind === 'approve' ? 'Approve' : 'Reject'}
-        </button>
-      </div>
-    </Modal>
-  )
-}
-
-function AuditTimeline({ invoiceId }: { invoiceId: number }) {
-  const allowed = useCan('audit:read')
-  const { data, isLoading, error } = usePolledQuery<PageResponse<AuditLog>>({
-    enabled: allowed,
-    queryKey: ['audit', 'invoice', invoiceId],
-    queryFn: () => api.get('/audit', { params: { entityType: 'INVOICE', entityId: invoiceId, size: 50 } }).then((r) => r.data),
-    retry: false,
-    pollMs: POLL.normal,
-  })
-  const rows = data?.content ?? []
-  return (
-    <div className="bg-white rounded-xl border p-5">
-      <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-4">Audit timeline</h2>
-      {!allowed || errorStatus(error) === 403 ? (
-        <p className="text-sm text-gray-500">Your role does not have access to the audit trail.</p>
-      ) : isLoading ? <Spinner /> : error ? (
-        <p className="text-sm text-gray-500">Audit trail is unavailable right now.</p>
-      ) : rows.length === 0 ? (
-        <p className="text-sm text-gray-500">No audit events recorded yet.</p>
-      ) : (
-        <ol className="border-l-2 border-gray-200 ml-2 space-y-4">
-          {rows.map((e) => (
-            <li key={e.id} className="pl-4 relative">
-              <span className="absolute -left-[7px] top-1.5 w-3 h-3 rounded-full bg-blue-500 border-2 border-white" />
-              <p className="text-sm font-medium text-gray-800">{e.eventType}</p>
-              <p className="text-xs text-gray-400">{e.actor} · {formatDateTime(e.occurredAt)}</p>
-            </li>
-          ))}
-        </ol>
-      )}
+      <span className="num">{pct}%</span>
     </div>
   )
 }
@@ -171,17 +52,30 @@ function PaymentInfo({ paymentId }: { paymentId: number }) {
   })
   if (!data) return null
   return (
-    <div className="bg-white rounded-xl border p-5">
-      <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-3">Payment</h2>
-      <div className="grid grid-cols-2 gap-2 text-sm">
-        <span className="text-gray-500">Reference</span><span className="font-mono">{data.reference}</span>
-        <span className="text-gray-500">Status</span><span><StatusBadge status={data.status} /></span>
-        <span className="text-gray-500">Amount</span><span>{formatMoney(data.amount, data.currency)}</span>
-        <span className="text-gray-500">Completed</span><span>{formatDateTime(data.completedAt)}</span>
-        <span className="text-gray-500">Processed by</span><span>{data.processedBy ?? '—'}</span>
+    <Card>
+      <CardHeader title="Payment" icon={Banknote} action={<StatusBadge status={data.status} />} />
+      <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+        <Fact label="Reference"><span className="font-mono text-xs">{data.reference}</span></Fact>
+        <Fact label="Amount"><span className="num">{formatMoney(data.amount, data.currency)}</span></Fact>
+        <Fact label="Completed">{formatDateTime(data.completedAt)}</Fact>
+        <Fact label="Processed by">{data.processedBy ?? '—'}</Fact>
+      </dl>
+      {data.failureReason && <p className="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{data.failureReason}</p>}
+    </Card>
+  )
+}
+
+function DetailSkeleton() {
+  return (
+    <PageShell title="Invoice">
+      <div className="space-y-6" aria-busy="true">
+        <Skeleton className="h-24 w-full" />
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+          <div className="space-y-6"><Skeleton className="h-40 w-full" /><Skeleton className="h-72 w-full" /></div>
+          <div className="space-y-6"><Skeleton className="h-96 w-full" /><Skeleton className="h-48 w-full" /></div>
+        </div>
       </div>
-      {data.failureReason && <p className="text-sm text-red-600 mt-2">{data.failureReason}</p>}
-    </div>
+    </PageShell>
   )
 }
 
@@ -193,6 +87,8 @@ export default function InvoiceDetail() {
   const [docError, setDocError] = useState('')
   const [docLoading, setDocLoading] = useState(false)
   const [doc, setDoc] = useState<{ url: string; name: string } | null>(null)
+  const [chatOpen, setChatOpen] = useState(false)
+  const [chatMounted, setChatMounted] = useState(false)
   const canDecide = useCan('invoice:decide')
   const canApproveLarge = useCan('invoice:approve-large')
 
@@ -236,12 +132,22 @@ export default function InvoiceDetail() {
     }
   }
 
-  if (isLoading) return <PageShell title="Invoice"><Spinner /></PageShell>
+  if (isLoading) return <DetailSkeleton />
   if (error || !inv) {
+    const notFound = errorStatus(error) === 404
     return (
       <PageShell title="Invoice">
-        <ErrorNote>{errorStatus(error) === 404 ? 'Invoice not found.' : errorDetail(error, 'Could not load invoice.')}</ErrorNote>
-        <Link to="/invoices" className="text-sm text-blue-600 hover:underline mt-3 inline-block">← Back to invoices</Link>
+        <div className="surface">
+          {notFound ? (
+            <EmptyState icon={FileSearch} title="Invoice not found" hint="It may have been removed, or the link is wrong."
+              action={<Link to="/invoices"><Button icon={ArrowLeft}>Back to invoices</Button></Link>} />
+          ) : (
+            <div className="space-y-4 p-6">
+              <ErrorNote>{errorDetail(error, 'Could not load invoice.')}</ErrorNote>
+              <Link to="/invoices"><Button icon={ArrowLeft}>Back to invoices</Button></Link>
+            </div>
+          )}
+        </div>
       </PageShell>
     )
   }
@@ -249,106 +155,161 @@ export default function InvoiceDetail() {
   const items = inv.items ?? []
   const role = user?.role ?? ''
   const isPending = inv.status === 'PENDING'
-  const canAct = canDecide
   const needsCfo = Number(inv.totalAmount) > CFO_LIMIT && !canApproveLarge
-  const approveDisabled = !isPending || !canAct || needsCfo
-  const rejectDisabled = !isPending || !canAct
+  const approveDisabled = !isPending || !canDecide || needsCfo
+  const rejectDisabled = !isPending || !canDecide
   const why = !isPending
     ? `Only PENDING invoices can be approved or rejected (this one is ${inv.status}).`
-    : !canAct ? `Your role (${role || 'unknown'}) cannot approve or reject invoices.`
+    : !canDecide ? `Your role (${role || 'unknown'}) cannot approve or reject invoices.`
     : needsCfo ? `Invoices over ${formatMoney(CFO_LIMIT, inv.currency)} need CFO approval.` : ''
+  const uploaded = inv.source === 'UPLOAD'
+  const overdue = isOverdue(inv)
+  const docName = inv.documentKey?.split('/').pop()
 
   return (
     <PageShell
       title={inv.invoiceNumber}
-      subtitle={`${inv.vendorName} · ${inv.source === 'UPLOAD' ? 'Uploaded' : 'Manual'} · created ${formatDateTime(inv.createdAt)} by ${inv.createdBy}`}
       actions={
         <>
-          <Link to="/invoices" className="px-3 py-2 text-sm rounded-lg border bg-white hover:bg-gray-50">← Back</Link>
-          {inv.documentKey && <button onClick={viewDocument} disabled={docLoading} className="px-3 py-2 text-sm rounded-lg border bg-white hover:bg-gray-50 disabled:opacity-50">{docLoading ? 'Loading…' : 'View document'}</button>}
-          <button onClick={() => setModal('reject')} disabled={rejectDisabled} className="px-4 py-2 text-sm rounded-lg border border-red-300 text-red-700 bg-white hover:bg-red-50 disabled:opacity-40">Reject</button>
-          <button onClick={() => setModal('approve')} disabled={approveDisabled} className="px-4 py-2 text-sm rounded-lg bg-green-600 text-white hover:bg-green-700 disabled:opacity-40">Approve</button>
+          {inv.documentKey && <Button icon={Eye} onClick={viewDocument} loading={docLoading}>{docLoading ? 'Loading…' : 'View document'}</Button>}
+          <Button variant="danger" icon={XCircle} onClick={() => setModal('reject')} disabled={rejectDisabled} title={why || undefined}>Reject</Button>
+          <Button variant="success" icon={CheckCircle2} onClick={() => setModal('approve')} disabled={approveDisabled} title={why || undefined}>Approve</Button>
         </>
       }
     >
-      {why && <p className="text-xs text-gray-500 mb-3 -mt-3 text-right">{why}</p>}
+      <div className="-mt-3 mb-5 flex animate-fade-up flex-wrap items-center gap-x-4 gap-y-2">
+        <Link to="/invoices" className="inline-flex items-center gap-1.5 rounded-lg text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />Back to invoices
+        </Link>
+        <span className="flex min-w-0 items-center gap-2">
+          <Avatar name={inv.vendorName} size="sm" />
+          <span className="truncate text-sm font-semibold">{inv.vendorName}</span>
+        </span>
+        <StatusBadge status={inv.status} />
+      </div>
+      {why && <p className="-mt-2 mb-4 text-xs text-muted-foreground">{why}</p>}
       {docError && <div className="mb-4"><ErrorNote>{docError}</ErrorNote></div>}
-      {doc && (
-        <p className="text-sm text-gray-600 mb-4">
-          Document ready:{' '}
-          <a href={doc.url} target="_blank" rel="noopener" className="text-blue-600 hover:underline">open in new tab</a>
-          {' · '}
-          <a href={doc.url} download={doc.name} className="text-blue-600 hover:underline">download</a>
-        </p>
-      )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-6">
-          <div className="bg-white rounded-xl border p-5">
-            <div className="flex flex-wrap items-center gap-3 mb-4">
-              <StatusBadge status={inv.status} />
-              <RiskBadge level={inv.riskLevel} score={inv.riskScore} />
-              {inv.extractionConfidence != null && inv.source === 'UPLOAD' && (
-                <span className="text-xs text-gray-500">Extraction confidence {Math.round(inv.extractionConfidence * 100)}%</span>
+      <Card className="mb-6">
+        <Stepper inv={inv} />
+        {inv.rejectionReason && (
+          <p className="mt-5 flex items-start gap-2 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
+            <XCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" /><span>Rejected: {inv.rejectionReason}</span>
+          </p>
+        )}
+      </Card>
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="min-w-0 space-y-6">
+          <Card>
+            <CardHeader title="Key facts" subtitle={`Created ${formatDateTime(inv.createdAt)} by ${inv.createdBy}`} icon={Receipt} />
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-3">
+              <Fact label="Issue date">{formatDate(inv.issueDate)}</Fact>
+              <Fact label="Due date">
+                {overdue ? (
+                  <span className="inline-flex flex-wrap items-center gap-1.5 text-danger">
+                    <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />{formatDate(inv.dueDate)}
+                    <span className="rounded bg-danger-soft px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide">Overdue</span>
+                  </span>
+                ) : formatDate(inv.dueDate)}
+              </Fact>
+              <Fact label="Currency">{inv.currency}</Fact>
+              <Fact label="Source">
+                <span className="inline-flex items-center gap-1.5">
+                  {uploaded ? <FileText className="h-4 w-4 text-muted-foreground" aria-hidden="true" /> : <PenLine className="h-4 w-4 text-muted-foreground" aria-hidden="true" />}
+                  {uploaded ? 'Uploaded' : 'Manual'}
+                </span>
+              </Fact>
+              <Fact label="Approved by">{inv.approvedBy ?? '—'}</Fact>
+              {inv.extractionConfidence != null && uploaded && <Fact label="Extraction confidence"><Confidence value={inv.extractionConfidence} /></Fact>}
+            </dl>
+          </Card>
+
+          <section className="surface animate-fade-up overflow-hidden" aria-labelledby="line-items-h">
+            <div className="p-5 pb-3"><h2 id="line-items-h" className="text-sm font-bold tracking-tight">Line items</h2></div>
+            {items.length === 0 ? <EmptyState icon={Receipt} title="No line items" /> : (
+              <div className="overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40" tabIndex={0} role="region" aria-label="Line items table">
+                <table className="dt">
+                  <thead>
+                    <tr>
+                      <th>Description</th>
+                      <th className="!text-right">Qty</th>
+                      <th className="!text-right">Unit price</th>
+                      <th className="!text-right">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {items.map((it, i) => (
+                      <tr key={it.id ?? i}>
+                        <td>{it.description}</td>
+                        <td className="r">{it.quantity}</td>
+                        <td className="r">{formatMoney(it.unitPrice, inv.currency)}</td>
+                        <td className="r font-semibold">{formatMoney(it.lineTotal ?? it.quantity * it.unitPrice, inv.currency)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <dl className="ml-auto w-full max-w-xs space-y-1.5 border-t bg-muted/40 px-5 py-4 text-sm sm:rounded-bl-xl">
+              <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal</dt><dd className="num font-medium">{formatMoney(inv.subtotal, inv.currency)}</dd></div>
+              <div className="flex justify-between"><dt className="text-muted-foreground">Tax</dt><dd className="num font-medium">{formatMoney(inv.taxAmount, inv.currency)}</dd></div>
+              <div className="flex justify-between border-t pt-2"><dt className="font-semibold">Total</dt><dd className="num text-lg font-bold">{formatMoney(inv.totalAmount, inv.currency)}</dd></div>
+            </dl>
+          </section>
+
+          {inv.paymentId != null && <PaymentInfo paymentId={inv.paymentId} />}
+
+          {inv.documentKey && (
+            <Card>
+              <CardHeader title="Document" icon={FileText} />
+              <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/40 px-3 py-2.5">
+                <FileText className="h-5 w-5 shrink-0 text-brand" aria-hidden="true" />
+                <span className="min-w-0 flex-1 truncate text-sm font-medium">{docName}</span>
+                <Button size="sm" icon={Eye} onClick={viewDocument} loading={docLoading}>View</Button>
+              </div>
+              {doc && (
+                <p className="mt-3 text-sm text-muted-foreground">
+                  Document ready:{' '}
+                  <a href={doc.url} target="_blank" rel="noopener" className="link">open in new tab</a>
+                  {' · '}
+                  <a href={doc.url} download={doc.name} className="link">download</a>
+                </p>
+              )}
+            </Card>
+          )}
+
+          <section className="surface animate-fade-up">
+            <button
+              type="button"
+              aria-expanded={chatOpen}
+              aria-controls="invoice-chat"
+              onClick={() => { setChatOpen((o) => !o); setChatMounted(true) }}
+              className="flex w-full items-center gap-3 rounded-xl p-5 text-left"
+            >
+              <span className="grid h-9 w-9 place-items-center rounded-xl bg-muted text-muted-foreground"><MessageSquare className="h-[18px] w-[18px]" aria-hidden="true" /></span>
+              <span className="flex-1">
+                <span className="block text-sm font-bold tracking-tight">Ask AI about this invoice</span>
+                <span className="block text-xs text-muted-foreground">Review it, check policy compliance or pull the audit trail</span>
+              </span>
+              <ChevronDown className={cn('h-5 w-5 text-muted-foreground transition-transform', chatOpen && 'rotate-180')} aria-hidden="true" />
+            </button>
+            <div id="invoice-chat" hidden={!chatOpen} className="border-t p-5">
+              {chatMounted && (
+                <AiChat
+                  invoiceId={inv.id}
+                  heightClass="h-[420px]"
+                  title="Invoice assistant"
+                  greeting={`Ask me anything about invoice ${inv.invoiceNumber}.`}
+                  suggestions={['Review this invoice', 'Is this invoice compliant with policy?', 'Show the audit trail for this invoice']}
+                />
               )}
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
-              <div><p className="text-xs text-gray-500">Issue date</p><p className="font-medium">{formatDate(inv.issueDate)}</p></div>
-              <div><p className="text-xs text-gray-500">Due date</p><p className="font-medium">{formatDate(inv.dueDate)}</p></div>
-              <div><p className="text-xs text-gray-500">Currency</p><p className="font-medium">{inv.currency}</p></div>
-              <div><p className="text-xs text-gray-500">Approved by</p><p className="font-medium">{inv.approvedBy ?? '—'}</p></div>
-            </div>
-            {inv.rejectionReason && <p className="text-sm text-red-700 bg-red-50 rounded-lg px-3 py-2 mt-4">Rejected: {inv.rejectionReason}</p>}
-          </div>
-
-          <div className="bg-white rounded-xl border overflow-hidden">
-            <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide px-5 pt-5 pb-3">Line items</h2>
-            {items.length === 0 ? <EmptyState title="No line items" /> : (
-              <table className="w-full text-sm">
-                <thead className="bg-gray-50 text-xs text-gray-500 uppercase">
-                  <tr>
-                    <th className="text-left px-5 py-2 font-medium">Description</th>
-                    <th className="text-right px-3 py-2 font-medium">Qty</th>
-                    <th className="text-right px-3 py-2 font-medium">Unit price</th>
-                    <th className="text-right px-5 py-2 font-medium">Total</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {items.map((it, i) => (
-                    <tr key={it.id ?? i}>
-                      <td className="px-5 py-2">{it.description}</td>
-                      <td className="px-3 py-2 text-right">{it.quantity}</td>
-                      <td className="px-3 py-2 text-right">{formatMoney(it.unitPrice, inv.currency)}</td>
-                      <td className="px-5 py-2 text-right">{formatMoney(it.lineTotal ?? it.quantity * it.unitPrice, inv.currency)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-            <div className="px-5 py-4 border-t text-sm text-right space-y-0.5">
-              <p className="text-gray-500">Subtotal <span className="text-gray-900 font-medium ml-2">{formatMoney(inv.subtotal, inv.currency)}</span></p>
-              <p className="text-gray-500">Tax <span className="text-gray-900 font-medium ml-2">{formatMoney(inv.taxAmount, inv.currency)}</span></p>
-              <p className="text-gray-500">Total <span className="text-gray-900 font-bold text-base ml-2">{formatMoney(inv.totalAmount, inv.currency)}</span></p>
-            </div>
-          </div>
-
-          <RiskPanel inv={inv} refetch={() => refetch()} fetching={isFetching} />
-
-          <div>
-            <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-3">Ask AI about this invoice</h2>
-            <AiChat
-              invoiceId={inv.id}
-              heightClass="h-[420px]"
-              title="Invoice assistant"
-              greeting={`Ask me anything about invoice ${inv.invoiceNumber}.`}
-              suggestions={['Review this invoice', 'Is this invoice compliant with policy?', 'Show the audit trail for this invoice']}
-            />
-          </div>
+          </section>
         </div>
 
-        <div className="space-y-6">
-          {inv.paymentId != null && <PaymentInfo paymentId={inv.paymentId} />}
-          {inv.paidAt && <p className="text-sm text-green-700 bg-green-50 rounded-xl border border-green-200 px-4 py-3">Paid on {formatDateTime(inv.paidAt)}</p>}
+        <div className="min-w-0 space-y-6 lg:sticky lg:top-20 lg:self-start">
+          <RiskPanel inv={inv} refetch={() => refetch()} fetching={isFetching} />
           <AuditTimeline invoiceId={inv.id} />
         </div>
       </div>

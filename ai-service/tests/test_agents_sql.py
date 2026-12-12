@@ -2,7 +2,7 @@
 import pytest
 
 from app import mcp_client
-from app.agents import audit_agent, compliance_agent, fraud_agent
+from app.agents import audit_agent, compliance_agent, fraud_agent, invoice_agent, reconciliation_agent, reporting_agent
 from app.agents.common import fetch_invoice, resolve_invoice
 
 NASTY_VENDOR = 'Cost$Less "Ltd" O\'Brien \\ %s %% ; DROP TABLE invoice.invoices; --'
@@ -81,6 +81,37 @@ async def test_audit_agent_binds_entity_id(tools):
     assert audit_q["params"] == ["5"] and "%s" in audit_q["query"]
 
 
+@pytest.fixture
+def no_invoices(monkeypatch):
+    """Fake MCP where nothing exists (no invoices, vendors or audit rows); records every SQL query."""
+    queries: list[str] = []
+
+    async def fake(name, args):
+        queries.append(args.get("query", ""))
+        return {"columns": [], "rows": []}
+
+    monkeypatch.setattr(mcp_client, "call_tool", fake)
+    return queries
+
+
+async def test_audit_agent_reports_a_missing_invoice_instead_of_unrelated_events(no_invoices):
+    out = await audit_agent.run({"message": "audit trail for invoice 999", "invoice_id": 999})
+    assert out["summary"] == "I could not find invoice 999."
+    assert not any("audit.audit_logs" in q for q in no_invoices)
+
+
+async def test_audit_agent_reports_a_missing_invoice_number(no_invoices):
+    out = await audit_agent.run({"message": "history of INV-2026-0042", "invoice_number": "INV-2026-0042"})
+    assert out["summary"] == "I could not find invoice INV-2026-0042."
+    assert not any("audit.audit_logs" in q for q in no_invoices)
+
+
+async def test_audit_agent_without_a_named_invoice_still_shows_the_platform_view(no_invoices):
+    out = await audit_agent.run({"message": "show recent audit events"})
+    assert "No audit events found for the whole platform" in out["summary"]
+    assert any("audit.audit_logs" in q for q in no_invoices)
+
+
 async def test_params_omitted_when_not_needed(tools):
     from app.agents.common import sql
     await sql("SELECT 1 AS x")
@@ -104,3 +135,25 @@ async def test_compliance_citations_run_concurrently(monkeypatch):
               ("MISSING_FIELDS", "TAX_MISMATCH", "CURRENCY_NOT_ALLOWED", "CFO_APPROVAL_REQUIRED")]
     await compliance_agent.add_citations(issues)
     assert inflight["max"] == 4 and all(i["message"].endswith("[AP-POLICY §1]") for i in issues)
+
+
+# ---------- declared TOOLS metadata (served by GET /ai/agents) must match reality ----------
+
+MCP_TOOLS = {"sql_query", "extract_invoice_document", "rag_search", "send_email", "calculate", "erp_lookup"}
+ALL_AGENTS = [invoice_agent, fraud_agent, compliance_agent, audit_agent, reporting_agent, reconciliation_agent]
+
+
+@pytest.mark.parametrize("agent", ALL_AGENTS, ids=lambda a: a.NAME)
+def test_declared_tools_are_real_mcp_tools(agent):
+    assert agent.TOOLS and set(agent.TOOLS) <= MCP_TOOLS
+
+
+async def test_fraud_agent_declares_exactly_the_tools_it_calls(tools):
+    await fraud_agent.analyze(INVOICE)
+    assert {name for name, _ in tools.calls} == set(fraud_agent.TOOLS)
+
+
+async def test_audit_agent_only_uses_declared_tools(tools):
+    await audit_agent.run({"message": "audit trail", "invoice_id": 5})
+    assert {name for name, _ in tools.calls} <= set(audit_agent.TOOLS)
+

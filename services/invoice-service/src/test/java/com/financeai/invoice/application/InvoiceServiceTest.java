@@ -201,5 +201,48 @@ class InvoiceServiceTest {
         var stats = service.stats();
         assertEquals(3, stats.approved());
         assertEquals(2, stats.approvedStaleCount());
+        assertEquals(0L, stats.riskCounts().get("UNSCORED"));
+    }
+
+    @Test
+    void statsReportRiskCountsWithUnscoredAndAllKeys() {
+        when(repo.riskSummary()).thenReturn(List.<Object[]>of(
+                new Object[]{"HIGH", 2L}, new Object[]{null, 5L}, new Object[]{"LOW", 1L}));
+        var counts = service.stats().riskCounts();
+        assertEquals(java.util.Map.of("LOW", 1L, "MEDIUM", 0L, "HIGH", 2L, "UNSCORED", 5L), counts);
+        assertEquals(List.of("LOW", "MEDIUM", "HIGH", "UNSCORED"), List.copyOf(counts.keySet()));
+    }
+
+    @Test
+    void trendFillsGapsAndOrdersOldestToNewest() {
+        var current = java.time.YearMonth.of(2026, 5);
+        when(repo.monthlyTrend(LocalDate.of(2026, 1, 1))).thenReturn(List.<Object[]>of(
+                new Object[]{2026, 5, 3L, new BigDecimal("100.5"), new BigDecimal("20")},
+                new Object[]{2026, 2, 1L, new BigDecimal("10"), new BigDecimal("0")}));
+        var points = service.trend(5, current);
+        assertEquals(List.of("2026-01", "2026-02", "2026-03", "2026-04", "2026-05"),
+                points.stream().map(p -> p.month()).toList());
+        assertEquals(0, points.get(0).count());
+        assertEquals(0, points.get(2).totalAmount().signum());
+        assertEquals(1, points.get(1).count());
+        assertEquals(new BigDecimal("100.50"), points.get(4).totalAmount());
+        assertEquals(new BigDecimal("20.00"), points.get(4).paidAmount());
+    }
+
+    @Test
+    void trendClampsMonthsToOneAndTwentyFour() {
+        var current = java.time.YearMonth.of(2026, 5);
+        assertEquals(24, service.trend(500, current).size());
+        verify(repo).monthlyTrend(LocalDate.of(2024, 6, 1));
+        var one = service.trend(-3, current);
+        assertEquals(1, one.size());
+        assertEquals("2026-05", one.get(0).month());
+    }
+
+    @Test
+    void trendQueriesRepositoryOnceNoPerMonthLookups() {
+        service.trend(6, java.time.YearMonth.of(2026, 5));
+        verify(repo, times(1)).monthlyTrend(any());
+        verifyNoMoreInteractions(repo);
     }
 }

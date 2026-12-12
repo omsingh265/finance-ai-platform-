@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app import kafka_consumer, mcp_client
+from app import kafka_consumer, llm, mcp_client
 from app.config import settings
 from app.observability import CorrelationIdMiddleware, configure_logging
 from app.rag import pipeline
@@ -34,9 +34,11 @@ async def ingest_policies_with_retry(attempts: int = 10) -> None:
 async def lifespan(app: FastAPI):
     validate_startup()  # fail fast: no INTERNAL_TOKEN, no service
     ingest_task = asyncio.create_task(ingest_policies_with_retry())
+    warmup_task = asyncio.create_task(llm.warm_up())  # load the model now, not on the first user request
     kafka_consumer.start(asyncio.get_running_loop())
     yield
     ingest_task.cancel()
+    warmup_task.cancel()
     await asyncio.to_thread(kafka_consumer.stop)  # commits pending offsets, closes consumer + producer
     await mcp_client.close()
 

@@ -2,8 +2,9 @@
 
 An event-driven **accounts-payable automation** demo: upload an invoice → it is parsed, reviewed by AI agents for fraud and policy compliance, approved by the right person, paid, audited and notified — all through Kafka-connected microservices.
 
-**100% local and free.** No cloud, no paid APIs. The default "LLM" is a deterministic offline engine; you can optionally plug in a local Ollama model.
+**100% local and free.** No cloud, no paid APIs. AI runs on an open-source model (Qwen3.5 via Ollama) on your own machine, with deterministic fallbacks so nothing breaks if the model is off.
 
+- 🎤 **Interview walkthrough (end to end):** [docs/INTERVIEW-GUIDE.md](docs/INTERVIEW-GUIDE.md) · rendered: [docs/INTERVIEW-GUIDE.html](docs/INTERVIEW-GUIDE.html)
 - 📐 **Architecture & learning guide:** [docs/HLD.html](docs/HLD.html) (open in a browser: diagrams, light/dark) · plain-text version: [docs/HLD.md](docs/HLD.md)
 - 🧠 **Stack:** Java 21 + Spring Boot 3.3 · Kafka · PostgreSQL · Redis · MinIO · Qdrant · Python 3.12 + FastAPI + **LangGraph** · **MCP** tool server · React 18 + Vite + Tailwind
 
@@ -14,12 +15,21 @@ AI Service: LangGraph supervisor → Invoice · Fraud · Compliance · Audit · 
             → MCP server tools: SQL · OCR/extract · RAG search · Email · Calculator · ERP (mock)
 ```
 
+## Screenshots
+| | |
+|---|---|
+| ![Sign in](docs/screenshots/login.png) | ![Invoice detail with AI risk review](docs/screenshots/invoice-detail.png) |
+| ![Dashboard, light](docs/screenshots/dashboard-light.png) | ![Dashboard, dark](docs/screenshots/dashboard-dark.png) |
+
+Light and dark themes (follows your system, or toggle in the header), responsive down to phone width, keyboard accessible (axe-core reports no serious or critical issues on any page). Regenerate with `cd frontend && node scripts/shots.mjs` while the stack is running.
+
 ## Prerequisites
 Docker Desktop · Java 21 · Maven (or use `services/mvnw`) · Node 18+ · Python 3 (helper scripts) · `openssl` (secret generation).
 
 ## Quick start
 
 ```bash
+make llm         # once: install Ollama + open-source models (optional but recommended)
 make demo        # generate secrets → DB roles → build jars → Docker stack + Java services → demo data
 make frontend    # in a second terminal → http://localhost:3000
 ```
@@ -49,13 +59,17 @@ Stop: `make services-stop && make down`.
 
 Useful UIs: Kafka UI http://localhost:8090 · MinIO console http://localhost:9011 (`MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` from `.env`) · AI API docs http://localhost:8010/docs · Swagger per Java service at `:808x/swagger-ui.html`.
 
-## Using a real LLM (optional)
-Default is `LLM_PROVIDER=mock`: routing and answers come from rules + tool results (fully offline). To get fluent answers with a **free local model**:
+## The AI model: free, open-source, local
+The AI service runs **Qwen3.5 4B** (chat) and **nomic-embed-text** (embeddings) through [Ollama](https://ollama.com), natively on your Mac so it uses the GPU. One command sets it up:
 ```bash
-ollama pull llama3.2 && ollama pull nomic-embed-text
-LLM_PROVIDER=ollama EMBEDDING_PROVIDER=ollama make up
+make llm        # installs Ollama, pulls the models (~4.3 GB once), switches the AI service over
+make llm-off    # back to the offline rule engine, if you ever need it
+make llm-eval   # measures routing accuracy of the model against keyword rules
 ```
-`openai` is also supported (`OPENAI_API_KEY=…`) but costs money — it is never the default. Facts (scores, flags, numbers) always come from rules and SQL; the model only improves wording and routing.
+- **What the model does:** routes questions to agents, writes the final answer and invoice summaries, and answers policy questions from retrieved text. **Facts never come from the model**: risk scores, rule codes and numbers come from rules and SQL, and the model's text is rejected if it drops or contradicts them.
+- **If Ollama is stopped or slow:** chat, invoice reviews and policy search keep working through deterministic templates and an offline search index, a circuit breaker avoids waiting on a dead model, and everything recovers by itself when Ollama returns.
+- **Measured on an Apple M5, 16 GB:** about 35 tokens/s, routing 0.8 s median, a full answer 3 to 10 s. The model uses about 6 GB of RAM while loaded and is unloaded after 10 idle minutes.
+- **Other models:** set `OLLAMA_MODEL` in `.env` (for example `qwen3.5:9b` for better answers if you have the RAM, or `gemma4:e4b`) and run `make llm`. `openai` is also supported but is paid, so it is never the default.
 
 ## Production-readiness highlights
 The repo went through an independent code review and the findings were fixed, not just documented (details: [docs/HLD.html](docs/HLD.html) sections 9 and 13).
@@ -65,8 +79,9 @@ The repo went through an independent code review and the findings were fixed, no
 - **Data:** least-privilege Postgres roles (per-service runtime roles, append-only audit, read-only role for the AI SQL tool), optimistic locking, indexes.
 - **Messaging:** retry with backoff then dead-letter topics, manual-commit AI consumer, deterministic event ids, explicit topics (auto-create off).
 - **AI safety:** bound SQL parameters, bounded results, fenced prompts, allow-listed email domains, upload limits.
-- **Quality:** 632 unit tests + a 25-check end-to-end run (`make test`, `make smoke`), CI workflow in `.github/workflows/ci.yml`, pinned images and lockfiles.
-Not done on purpose: transactional outbox, mutual TLS, metrics/tracing, Kubernetes (see HLD section 13).
+- **UI:** design system with tokens, light/dark mode, SVG charts, skeleton loaders, WCAG-checked with axe-core.
+- **Quality:** 730+ unit tests + a 25-check end-to-end run (`make test`, `make smoke`), CI workflow in `.github/workflows/ci.yml`, pinned images and lockfiles.
+Not done on purpose: mutual TLS, metrics/tracing, Kubernetes (see HLD section 13).
 
 ## Ports
 | Component | Port | | Component | Port |
@@ -76,7 +91,7 @@ Not done on purpose: transactional outbox, mutual TLS, metrics/tracing, Kubernet
 | Auth / Vendor | 8081 / 8082 | | Kafka (host) | 29092 |
 | Invoice / Payment | 8083 / 8084 | | MinIO API / console | 9010 / 9011 |
 | Audit / Notification | 8085 / 8086 | | Qdrant | 6333 |
-| AI service / MCP server | 8010 / 8020 | | Kafka UI | 8090 |
+| AI service / MCP server | 8010 / 8021 | | Kafka UI | 8090 |
 
 Host ports for Redis, MinIO, Kafka and the AI service are deliberately offset so they don't collide with other projects that commonly use 6379 / 9000 / 9092 / 8000.
 

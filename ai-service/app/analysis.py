@@ -43,7 +43,7 @@ async def build_summary(inv: dict, fraud: dict, compliance: dict) -> str:
         "Rewrite the `summary` of this invoice risk assessment as 2 short sentences for a finance manager. "
         "Keep the risk level, every rule code and every number exactly as given; never change the verdict. "
         + DATA_NOTICE,
-        fence(facts))
+        fence(facts), max_tokens=160)
     if improved and verify_summary(improved, fraud["riskLevel"], fraud["flags"], compliance["issues"],
                                    compliance["passed"]):
         return improved.strip()

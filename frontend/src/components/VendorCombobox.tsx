@@ -1,8 +1,10 @@
 import { useId, useState, type KeyboardEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { Building2, Check } from 'lucide-react'
 import api from '../lib/axios'
 import { useDebouncedValue } from '../lib/useDebouncedValue'
 import type { PageResponse, Vendor } from '../lib/types'
+import { cn } from '../lib/utils'
 
 const PAGE_SIZE = 20
 export const VENDOR_SEARCH_DEBOUNCE_MS = 250
@@ -68,7 +70,8 @@ export default function VendorCombobox({ label, value, onChange, placeholder = '
   const showList = open
   return (
     <div className="relative">
-      <label htmlFor={inputId} className="block text-sm font-medium text-gray-700 mb-1">{label}</label>
+      <label htmlFor={inputId} className="mb-1.5 block text-sm font-medium text-foreground">{label}</label>
+      <Building2 className="pointer-events-none absolute bottom-[11px] left-3 h-4 w-4 text-muted-foreground" aria-hidden="true" />
       <input
         id={inputId}
         role="combobox"
@@ -83,10 +86,10 @@ export default function VendorCombobox({ label, value, onChange, placeholder = '
         onFocus={() => setOpen(true)}
         onBlur={() => { setOpen(false); setText(value?.name ?? '') }}
         onKeyDown={onKeyDown}
-        className="w-full border rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+        className="field pl-9"
       />
       {showList && (
-        <div className="absolute z-10 mt-1 w-full bg-white border rounded-lg shadow-lg max-h-60 overflow-y-auto">
+        <div className="surface absolute z-20 mt-1.5 max-h-60 w-full animate-pop overflow-y-auto p-1 shadow-pop">
           <ul id={listId} role="listbox" aria-label={`${label} suggestions`}>
             {options.map((v, i) => (
               <li
@@ -96,14 +99,17 @@ export default function VendorCombobox({ label, value, onChange, placeholder = '
                 aria-selected={value?.id === v.id}
                 onMouseDown={(e) => { e.preventDefault(); choose(v) }}
                 onMouseEnter={() => setActive(i)}
-                className={`px-3 py-2 text-sm cursor-pointer ${i === activeIndex ? 'bg-blue-50 text-blue-800' : 'text-gray-800'}`}
+                className={cn('flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-sm', i === activeIndex ? 'bg-info-soft text-brand' : 'text-foreground')}
               >
-                {v.name}
-                {v.status && v.status !== 'ACTIVE' && <span className="ml-2 text-xs text-gray-500">({v.status})</span>}
+                <span className="min-w-0 flex-1 truncate">
+                  {v.name}
+                  {v.status && v.status !== 'ACTIVE' && <span className="ml-2 text-xs text-muted-foreground">({v.status})</span>}
+                </span>
+                {value?.id === v.id && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}
               </li>
             ))}
           </ul>
-          <div role="status" className="px-3 py-2 text-xs text-gray-500">
+          <div role="status" className="px-2.5 py-1.5 text-xs text-muted-foreground empty:hidden">
             {isError ? 'Could not load vendors.'
               : settling && options.length === 0 ? 'Searching…'
               : options.length === 0 ? 'No vendors found.'
